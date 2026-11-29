@@ -23,7 +23,7 @@ export function Clients() {
   const isAdmin = profile?.team_role === "amministratore";
   const [open, setOpen] = useState(false);
   const list = useQuery(async () =>
-    unwrap(await supabase.from("companies").select("id, legal_name, trade_name, sector, contact_name, email, status, client_since, profiles(id, email, invited_at, last_seen_at)").order("legal_name")) as unknown as Company[],
+    unwrap(await supabase.from("companies").select("id, legal_name, trade_name, sector, contact_name, email, status, client_since, profiles!profiles_company_id_fkey(id, email, invited_at, last_seen_at)").order("legal_name")) as unknown as Company[],
   );
 
   return (
@@ -35,6 +35,8 @@ export function Clients() {
       {open && isAdmin && <NewClient onDone={() => { setOpen(false); list.reload(); }} />}
       {list.loading ? (
         <Spinner />
+      ) : list.error ? (
+        <ErrorText>Non riusciamo a caricare i clienti: {list.error}</ErrorText>
       ) : !list.data?.length ? (
         <EmptyState title="Nessun cliente" text={isAdmin ? "Crea il primo cliente: l'azienda e il suo account ricevono l'invito via mail." : undefined} />
       ) : (

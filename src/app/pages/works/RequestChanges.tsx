@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { Pencil, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -36,6 +36,7 @@ export function RequestChanges() {
   if (q.loading) return <div className="p-6"><Spinner /></div>;
   if (!q.data) return <div className="p-6"><ErrorText>{q.error}</ErrorText></div>;
   const { work, versions, urls } = q.data;
+  if (work.status !== "da_approvare") return <Navigate to={`/lavori/${work.id}`} replace />;
   const current = versions[0];
   const images = (current?.files ?? []).filter(isImage);
   const file = images[Math.min(fileIdx, images.length - 1)];

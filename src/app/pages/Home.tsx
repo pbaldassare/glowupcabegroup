@@ -38,10 +38,10 @@ export function Home() {
         eyebrow={todayLabel()}
         title={`Ciao${firstName ? `, ${firstName}` : ""}`}
         action={
-          <button className="relative flex h-12 w-12 items-center justify-center rounded-full border border-border" aria-label="Notifiche">
+          <Link to="/notifiche" className="relative flex h-12 w-12 items-center justify-center rounded-full border border-border" aria-label={data?.unread ? `Notifiche, ${data.unread} non lette` : "Notifiche"}>
             <Bell className="h-5 w-5 text-viola" />
             {!!data?.unread && <span className="absolute right-2 top-2 h-3 w-3 rounded-full bg-arancione" />}
-          </button>
+          </Link>
         }
       />
       {loading || !data ? (

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { Check, Lightbulb, Phone, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +22,8 @@ export function VisitorQuestionnaire() {
   const [a, setA] = useState<KnowAnswers>({ nome: profile?.full_name ?? "", mail: profile?.email ?? "", bisogni: [] });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  if (profile && profile.kind !== "visitatore") return <Navigate to="/" replace />;
 
   function later() {
     try { localStorage.setItem(SKIP_KEY, "1"); } catch { /* ignora */ }

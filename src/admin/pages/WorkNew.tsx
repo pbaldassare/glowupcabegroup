@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -61,6 +61,8 @@ export function WorkNew() {
       setBusy(false);
     }
   }
+
+  if (profile && profile.team_role !== "amministratore" && profile.team_role !== "operativo") return <Navigate to="/admin/lavori" replace />;
 
   function submit(e: FormEvent) {
     e.preventDefault();

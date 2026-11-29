@@ -21,12 +21,15 @@ export function VisitorHome() {
   const location = useLocation();
   const [params] = useSearchParams();
   const call = useQuery(async () => {
-    const [a, qn] = await Promise.all([
-      supabase.from("appointments").select("*").neq("status", "annullato").gte("starts_at", new Date().toISOString()).order("starts_at").limit(1),
+    const now = new Date().toISOString();
+    const [a, past, qn] = await Promise.all([
+      supabase.from("appointments").select("*").neq("status", "annullato").gte("starts_at", now).order("starts_at").limit(1),
+      supabase.from("appointments").select("starts_at").eq("status", "confermato").lt("starts_at", now).order("starts_at", { ascending: false }).limit(1),
       supabase.from("questionnaires").select("id, answers").eq("kind", "conoscitivo").limit(1).maybeSingle(),
     ]);
     return {
       appointment: (unwrap(a) as Appointment[])[0] ?? null,
+      pastCall: ((past.data as { starts_at: string }[]) ?? [])[0] ?? null,
       questionnaire: qn.data as { id: string; answers: { modalita?: "telefono" | "in_sede" } } | null,
     };
   });
@@ -36,7 +39,7 @@ export function VisitorHome() {
   const preferred = (location.state as { mode?: "telefono" | "in_sede" } | null)?.mode ?? call.data?.questionnaire?.answers.modalita;
 
   // Primo ingresso: prima il questionario (si può rimandare)
-  if (!call.loading && call.data && !call.data.appointment && !call.data.questionnaire && !skipped) return <Navigate to="/questionario" replace />;
+  if (!call.loading && call.data && !call.data.appointment && !call.data.pastCall && !call.data.questionnaire && !skipped) return <Navigate to="/questionario" replace />;
 
   return (
     <>
@@ -52,6 +55,12 @@ export function VisitorHome() {
           <p className="text-lg font-semibold text-viola">Grazie. Ti aspettiamo {formatDate(call.data.appointment.starts_at, { weekday: "long", day: "numeric", month: "long" })} alle {formatTime(call.data.appointment.starts_at)}</p>
           <p className="mt-1 text-sm text-violetto">{call.data.appointment.mode === "in_sede" ? "In presenza, sede di Legnago" : "Al telefono"} · {call.data.appointment.duration_min} min</p>
           <p className="mt-4 text-sm text-violetto">Per spostarla scrivici in Messaggi.</p>
+        </Card>
+      ) : call.data?.pastCall ? (
+        <Card className="space-y-4 p-5">
+          <p className="text-lg font-semibold text-viola">Grazie per la chiacchierata del {formatDate(call.data.pastCall.starts_at, { day: "numeric", month: "long" })}.</p>
+          <p className="text-violetto">Stiamo preparando la nostra proposta: ti ricontattiamo noi. Per qualsiasi domanda scrivici.</p>
+          <Button asChild variant="accent" className="w-full"><Link to="/messaggi">Scrivici</Link></Button>
         </Card>
       ) : !call.data?.questionnaire ? (
         <div className="space-y-4">

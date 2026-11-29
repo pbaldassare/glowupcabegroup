@@ -18,6 +18,8 @@ async function loadProfile(session: Session | null): Promise<Profile | null> {
   if (!session) return null;
   const { data } = await supabase.from("profiles").select("*").eq("id", session.user.id).maybeSingle();
   const profile = (data as Profile | null) ?? null;
+  // Ultimo accesso (le regole lasciano all'utente solo i propri dati di contatto e questo campo)
+  if (profile) supabase.from("profiles").update({ last_seen_at: new Date().toISOString() }).eq("id", profile.id).then(() => {});
 
   // Visitatore appena registrato: crea la sua scheda con il consenso dato alla registrazione
   const meta = session.user.user_metadata ?? {};

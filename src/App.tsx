@@ -28,6 +28,7 @@ import { Archive } from "@/app/pages/space/Archive";
 import { Materials } from "@/app/pages/space/Materials";
 import { Settings } from "@/app/pages/space/Settings";
 import { Survey } from "@/app/pages/space/Survey";
+import { Notifications } from "@/app/pages/Notifications";
 import { AdminLayout } from "@/admin/AdminLayout";
 import { Overview } from "@/admin/pages/Overview";
 import { Clients } from "@/admin/pages/Clients";
@@ -129,6 +130,7 @@ export default function App() {
         <Route index element={<HomeSwitch />} />
         <Route path="messaggi" element={<Messages />} />
         <Route path="consigli" element={<Tips />} />
+        <Route path="notifiche" element={<Notifications />} />
         <Route path="lavori" element={<RequireApp clientOnly><Works /></RequireApp>} />
         <Route path="progetti/:id" element={<RequireApp clientOnly><ProjectView /></RequireApp>} />
         <Route path="calendario" element={<RequireApp clientOnly><Calendar /></RequireApp>} />
