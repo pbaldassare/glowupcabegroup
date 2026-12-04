@@ -57,27 +57,42 @@ export function RequestChanges() {
     setPins((p) => [...p, { file, x: Number(x.toFixed(4)), y: Number(y.toFixed(4)), text: "" }]);
   }
 
-  async function submit() {
-    if (busy || !profile) return;
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    if (!profile) return setError("Accedi di nuovo per salvare le modifiche.");
     const clean = pins.filter((p) => p.text.trim()).map((p) => ({ ...p, text: p.text.trim() }));
-    if (!clean.length && !comment.trim()) return setError("Tocca un punto dell'immagine o scrivi un commento.");
+    if (!clean.length && !comment.trim()) {
+      setError("Scrivi una nota sul punto selezionato oppure aggiungi un commento.");
+      if (pins.length) inputs.current[0]?.focus();
+      return;
+    }
+
     setBusy(true);
     setError("");
-    const { error } = await supabase.from("feedback").insert({
-      version_id: current.id, work_id: work.id, company_id: work.company_id, author_id: profile.id,
-      outcome: "modifiche", comment: comment.trim() || null, pins: clean,
-      ...(targetFile ? { file_path: targetFile } : {}),
-    });
-    setBusy(false);
-    if (error) return setError("Invio non riuscito. Riprova.");
-    const fileReview: FileReviewNavigation | undefined = targetFile
-      ? { file: targetFile, versionId: current.id, outcome: "modifiche" }
-      : undefined;
-    navigate(`/lavori/${work.id}`, { replace: true, state: { fileReview } });
+    try {
+      const { error } = await supabase.from("feedback").insert({
+        version_id: current.id, work_id: work.id, company_id: work.company_id, author_id: profile.id,
+        outcome: "modifiche", comment: comment.trim() || null, pins: clean,
+        ...(targetFile ? { file_path: targetFile } : {}),
+      });
+      if (error?.code === "23505") return setError("Per questo file è già stato registrato un riscontro. Torna al lavoro per vederlo.");
+      if (error?.code === "P0001") return setError(error.message);
+      if (error) return setError("Salvataggio non riuscito. Le note sono ancora qui, puoi riprovare.");
+
+      const fileReview: FileReviewNavigation | undefined = targetFile
+        ? { file: targetFile, versionId: current.id, outcome: "modifiche" }
+        : undefined;
+      navigate(`/lavori/${work.id}`, { replace: true, state: { fileReview } });
+    } catch {
+      setError("Salvataggio non riuscito. Le note sono ancora qui, puoi riprovare.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-md flex-col px-5 pb-[max(env(safe-area-inset-bottom),1.5rem)] pt-[max(env(safe-area-inset-top),1.5rem)]">
+    <div className="mx-auto flex min-h-dvh max-w-md flex-col px-5 pt-[max(env(safe-area-inset-top),1.5rem)]">
       <div className="mb-4 flex items-center gap-4">
         <BackButton onClickOverride={() => {
           if (busy) return;
@@ -87,68 +102,70 @@ export function RequestChanges() {
         <h1 className="font-sans text-2xl font-semibold">Chiedo modifiche</h1>
       </div>
 
-      {targetFile && (
-        <p className="mb-3 break-all text-sm text-violetto">
-          {isImage(targetFile) ? "Immagine" : "File"} {requestedIndex} di {files.length} · <b className="text-viola">{fileName(targetFile)}</b>
-        </p>
-      )}
-      {file ? (
-        <>
-          <p className="mb-3 text-violetto">Tocca l'immagine nel punto da cambiare.</p>
-          <div className="relative cursor-crosshair overflow-hidden rounded-[2rem] bg-prugna" onClick={addPin}>
-            <img src={urls[file]} alt={fileName(file)} className="w-full select-none" draggable={false} />
-            {pins.map((p, i) => p.file === file && (
-              <span key={i} className="pointer-events-none absolute flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-4 border-arancione bg-avorio text-lg font-bold text-viola shadow-lg" style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%` }}>
-                {i + 1}
-              </span>
-            ))}
-          </div>
-          {images.length > 1 && (
-            <div className="mt-3 flex gap-2 overflow-x-auto">
-              {images.map((f, i) => (
-                <button key={f} onClick={() => setFileIdx(i)} className={cn("h-14 w-14 shrink-0 overflow-hidden rounded-xl border-2", i === fileIdx ? "border-arancione" : "border-transparent")}>
-                  <img src={urls[f]} alt="" className="h-full w-full object-cover" />
-                </button>
+      <form className="flex flex-1 flex-col" onSubmit={submit}>
+        {targetFile && (
+          <p className="mb-3 break-all text-sm text-violetto">
+            {isImage(targetFile) ? "Immagine" : "File"} {requestedIndex} di {files.length} · <b className="text-viola">{fileName(targetFile)}</b>
+          </p>
+        )}
+        {file ? (
+          <>
+            <p className="mb-3 text-violetto">Tocca l'immagine nel punto da cambiare.</p>
+            <div className="relative cursor-crosshair overflow-hidden rounded-[2rem] bg-prugna" onClick={addPin}>
+              <img src={urls[file]} alt={fileName(file)} className="w-full select-none" draggable={false} />
+              {pins.map((p, i) => p.file === file && (
+                <span key={i} className="pointer-events-none absolute flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-4 border-arancione bg-avorio text-lg font-bold text-viola shadow-lg" style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%` }}>
+                  {i + 1}
+                </span>
               ))}
             </div>
-          )}
-        </>
-      ) : (
-        <>
-          {targetFile && <FileStage files={[targetFile]} urls={urls} />}
-          <p className="my-3 text-violetto">Scrivi nel commento cosa vuoi modificare.</p>
-        </>
-      )}
+            {images.length > 1 && (
+              <div className="mt-3 flex gap-2 overflow-x-auto">
+                {images.map((f, i) => (
+                  <button key={f} type="button" onClick={() => setFileIdx(i)} className={cn("h-14 w-14 shrink-0 overflow-hidden rounded-xl border-2", i === fileIdx ? "border-arancione" : "border-transparent")}>
+                    <img src={urls[f]} alt="" className="h-full w-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            {targetFile && <FileStage files={[targetFile]} urls={urls} />}
+            <p className="my-3 text-violetto">Scrivi nel commento cosa vuoi modificare.</p>
+          </>
+        )}
 
-      <div className="mt-4 space-y-3">
-        {pins.map((p, i) => (
-          <div key={i} className="flex items-center gap-3 rounded-3xl border border-border bg-card px-4 py-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-arancione font-bold text-viola">{i + 1}</span>
-            <input
-              ref={(el) => { inputs.current[i] = el; }}
-              value={p.text}
-              onChange={(e) => setPins(pins.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))}
-              placeholder="Cosa cambieresti qui?"
-              aria-label={`Nota ${i + 1}`}
-              className="min-w-0 flex-1 bg-transparent text-prugna placeholder:text-violetto/70 focus:outline-none"
-            />
-            {p.text ? <Pencil className="h-5 w-5 shrink-0 text-violetto" /> : null}
-            <button onClick={() => setPins(pins.filter((_, j) => j !== i))} aria-label={`Togli la nota ${i + 1}`} className="text-violetto"><X className="h-5 w-5" /></button>
-          </div>
-        ))}
-      </div>
+        <div className="mt-4 space-y-3">
+          {pins.map((p, i) => (
+            <div key={i} className="flex items-center gap-3 rounded-3xl border border-border bg-card px-4 py-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-arancione font-bold text-viola">{i + 1}</span>
+              <input
+                ref={(el) => { inputs.current[i] = el; }}
+                value={p.text}
+                onChange={(e) => setPins(pins.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))}
+                placeholder="Cosa cambieresti qui?"
+                aria-label={`Nota ${i + 1}`}
+                className="min-w-0 flex-1 bg-transparent text-prugna placeholder:text-violetto/70 focus:outline-none"
+              />
+              {p.text ? <Pencil className="h-5 w-5 shrink-0 text-violetto" /> : null}
+              <button type="button" onClick={() => setPins(pins.filter((_, j) => j !== i))} aria-label={`Togli la nota ${i + 1}`} className="text-violetto"><X className="h-5 w-5" /></button>
+            </div>
+          ))}
+        </div>
 
-      <div className="mt-5 space-y-2">
-        <Label htmlFor="commento" className="font-semibold text-viola">{targetFile ? "Commento sul file" : "Commento sul lavoro"}</Label>
-        <Textarea id="commento" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Scrivi qui se vuoi aggiungere altro" />
-      </div>
+        <div className="mt-5 space-y-2">
+          <Label htmlFor="commento" className="font-semibold text-viola">{targetFile ? "Commento sul file" : "Commento sul lavoro"}</Label>
+          <Textarea id="commento" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Scrivi qui se vuoi aggiungere altro" />
+        </div>
 
-      <ErrorText>{error}</ErrorText>
-      <div className="mt-auto pt-6">
-        <Button variant="accent" size="lg" className="w-full rounded-3xl text-lg" onClick={submit} disabled={busy}>
-          <Send className="!size-5" /> {busy ? "Salvataggio…" : targetFile ? "Salva e continua" : "Invia le modifiche"}
-        </Button>
-      </div>
+        <div className="sticky bottom-0 z-10 mt-auto space-y-2 bg-avorio pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-3">
+          <ErrorText>{error}</ErrorText>
+          <Button type="submit" variant="accent" size="lg" className="w-full rounded-3xl text-lg" disabled={busy}>
+            <Send className="!size-5" /> {busy ? "Salvataggio…" : targetFile ? "Salva e continua" : "Invia le modifiche"}
+          </Button>
+        </div>
+      </form>
     </div>
   );
 }
