@@ -14,6 +14,7 @@ export function useWork(id: string | undefined) {
       supabase.from("feedback").select("*").eq("work_id", id!).order("created_at", { ascending: false }),
     ]);
     if (!w.data) throw new Error("Lavoro non trovato");
+    if (v.error || fb.error) throw new Error("Non riusciamo a caricare le versioni e i riscontri.");
     const versions = (v.data as Version[]) ?? [];
     const authorIds = [...new Set(versions.map((x) => x.uploaded_by).filter(Boolean))] as string[];
     const { data: people } = authorIds.length ? await supabase.from("profiles").select("id, full_name, job_title").in("id", authorIds) : { data: [] };

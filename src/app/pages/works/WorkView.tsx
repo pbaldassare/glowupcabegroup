@@ -6,9 +6,12 @@ import { Card } from "@/components/ui/card";
 import { BackButton } from "@/components/BackButton";
 import { ErrorText, Spinner } from "@/components/common";
 import { WorkStatusBadge } from "@/components/StatusBadge";
+import { FileReviewList } from "@/components/works/FileReviewList";
 import { FileStage } from "@/components/works/FileStage";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
+import { fileName } from "@/lib/files";
+import { canReviewVersion, fileReviewOutcome } from "@/lib/works";
 import { formatDate, relativeDay } from "@/lib/utils";
 import { useWork } from "./useWork";
 
@@ -18,6 +21,8 @@ export function WorkView() {
   const navigate = useNavigate();
   const { profile } = useAuth();
   const q = useWork(id);
+  const [selectedFile, setSelectedFile] = useState("");
+  const [notice, setNotice] = useState("");
   const [showOld, setShowOld] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -29,14 +34,44 @@ export function WorkView() {
   const author = current?.uploaded_by ? people[current.uploaded_by] : undefined;
   const note = current?.team_note ?? work.client_note;
 
-  async function approve() {
-    if (!current) return;
+  const files = current?.files ?? [];
+  const activeFile = files.includes(selectedFile) ? selectedFile : files[0];
+  const reviews = feedback.filter((item) => item.version_id === current?.id);
+  const reviewOpen = !!current && canReviewVersion(work, reviews);
+  const perFile = files.length > 1;
+  const fileDone = activeFile && fileReviewOutcome(reviews, activeFile);
+  const scope = (item: (typeof feedback)[number]) =>
+    item.file_path ? fileName(item.file_path) : item.reviewed_from_project ? "Intero lavoro · revisione dal progetto" : "Intero lavoro";
+
+  const changesUrl = (file?: string) => {
+    const params = new URLSearchParams({ versione: current.id });
+    if (file) params.set("file", String(files.indexOf(file) + 1));
+    return `/lavori/${work.id}/modifiche?${params}`;
+  };
+
+  async function approve(file?: string) {
+    if (!current || !profile) return;
+    if (!file && reviews.some((review) => review.outcome === "modifiche") &&
+      !window.confirm("Vuoi approvare tutto, inclusi i file su cui hai chiesto modifiche?")) return;
     setBusy(true);
     setError("");
-    const { error } = await supabase.from("feedback").insert({ version_id: current.id, work_id: work.id, company_id: work.company_id, author_id: profile!.id, outcome: "approvato" });
+    setNotice("");
+    const { error } = await supabase.from("feedback").insert({
+      version_id: current.id, work_id: work.id, company_id: work.company_id, author_id: profile.id,
+      outcome: "approvato", ...(file ? { file_path: file } : {}),
+    });
     setBusy(false);
-    if (error) return setError("Non siamo riusciti a registrare l'approvazione. Riprova.");
-    navigate(`/lavori/${work.id}/approvato`, { replace: true });
+    if (error) {
+      setError("Non siamo riusciti a registrare l’approvazione. Controlla se è disponibile una nuova versione.");
+      q.reload();
+      return;
+    }
+    if (file) {
+      setNotice(`${fileName(file)} approvato.`);
+      q.reload();
+    } else {
+      navigate(`/lavori/${work.id}/approvato`, { replace: true });
+    }
   }
 
   return (
@@ -46,7 +81,7 @@ export function WorkView() {
         <WorkStatusBadge status={work.status} className="px-4 py-1.5 text-sm" />
       </div>
 
-      <FileStage files={current?.files ?? []} urls={urls} />
+      <FileStage files={files} urls={urls} pins={reviews.flatMap((f) => f.pins ?? [])} selectedFile={activeFile} onSelect={setSelectedFile} />
 
       <h1 className="mt-5 text-2xl leading-tight">{work.title}</h1>
       <p className="mt-1 text-violetto">
@@ -64,17 +99,44 @@ export function WorkView() {
       )}
 
       <ErrorText>{error}</ErrorText>
+      {notice && <p role="status" className="mt-4 text-sm text-viola">{notice}</p>}
 
-      {work.status === "da_approvare" && (
+      {perFile && (
+        <Card className="mt-5 space-y-3 p-4">
+          <h2 className="font-sans text-lg font-semibold">Revisione per file</h2>
+          <FileReviewList files={files} feedback={reviews} active={activeFile} onSelect={setSelectedFile} reviewing={reviewOpen} />
+          {reviewOpen && !fileDone && (
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="accent" onClick={() => approve(activeFile)} disabled={busy}><Check /> Approva file</Button>
+              <Button variant="outline" asChild><Link to={changesUrl(activeFile)}>Modifiche al file</Link></Button>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {reviewOpen && (
         <div className="mt-5 grid grid-cols-2 gap-3">
-          <Button variant="accent" size="lg" className="rounded-3xl text-lg" onClick={approve} disabled={busy}><Check className="!size-5" /> Approvo</Button>
-          <Button variant="outline" size="lg" className="rounded-3xl border-viola px-3 text-base" asChild>
-            <Link to={`/lavori/${work.id}/modifiche`}>Chiedo modifiche</Link>
+          <Button variant="accent" size="lg" className="rounded-3xl" onClick={() => approve()} disabled={busy}><Check /> {perFile ? "Approva tutto" : "Approvo"}</Button>
+          <Button variant="outline" size="lg" className="rounded-3xl border-viola px-3" asChild>
+            <Link to={changesUrl()}> {perFile ? "Modifiche al lavoro" : "Chiedo modifiche"}</Link>
           </Button>
         </div>
       )}
       {work.status === "in_modifica" && (
-        <p className="mt-5 rounded-3xl bg-secondary p-4 text-viola">Hai chiesto delle modifiche: stiamo preparando la nuova versione. Ti avvisiamo noi.</p>
+        <p className="mt-5 rounded-3xl bg-secondary p-4 text-viola">
+          {reviewOpen ? "Il team ha ricevuto le modifiche. Puoi continuare a rivedere gli altri file di questa versione." : "Il team ha ricevuto le modifiche e potrà inviarti una nuova versione."}
+        </p>
+      )}
+      {reviews.length > 0 && (
+        <div className="mt-4 space-y-2" aria-label="Riscontri inviati">
+          {reviews.filter((f) => !f.file_path || f.file_path === activeFile).map((f) => (
+            <p key={f.id} className="rounded-2xl bg-secondary p-3 text-sm text-prugna">
+              <b className="text-viola">{scope(f)} · {f.outcome === "approvato" ? "Approvato" : "Modifiche richieste"}</b>
+              {f.comment && <span className="block">{f.comment}</span>}
+              {(f.pins ?? []).map((p, i) => <span key={i} className="block">{fileName(p.file)} · {p.text}</span>)}
+            </p>
+          ))}
+        </div>
       )}
       {work.status === "approvato" && (
         <p className="mt-5 rounded-3xl bg-secondary p-4 text-viola">Lavoro approvato. Lo trovi anche nell'archivio di Il mio spazio.</p>
@@ -101,7 +163,7 @@ export function WorkView() {
                 <FileStage files={v.files} urls={urls} pins={fbs.flatMap((f) => f.pins ?? [])} />
                 {fbs.map((f) => (
                   <p key={f.id} className="mt-2 text-sm text-prugna">
-                    <b className="text-viola">{f.outcome === "approvato" ? "Approvata" : "Le tue modifiche"}:</b>{" "}
+                    <b className="text-viola">{scope(f)} · {f.outcome === "approvato" ? "Approvato" : "Modifiche richieste"}:</b>{" "}
                     {[...(f.pins ?? []).map((p, i) => `${i + 1}. ${p.text}`), f.comment].filter(Boolean).join(" · ") || "—"}
                   </p>
                 ))}

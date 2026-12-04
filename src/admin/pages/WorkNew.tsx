@@ -11,9 +11,8 @@ import { ErrorText } from "@/components/common";
 import { FilePicker } from "@/components/works/FilePicker";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
-import { uploadFile } from "@/lib/files";
 import { useQuery } from "@/lib/useQuery";
-import { WORK_KINDS, sendToClient } from "@/lib/works";
+import { WORK_KINDS, sendToClient, uploadWorkFiles } from "@/lib/works";
 
 type Company = { id: string; legal_name: string; trade_name: string | null };
 type Project = { id: string; title: string; company_id: string };
@@ -42,20 +41,23 @@ export function WorkNew() {
   async function save(send: boolean) {
     setBusy(true);
     setError("");
+    let workId: string | undefined;
     try {
       const { data: work, error } = await supabase.from("works").insert({
         company_id: f.company_id, project_id: f.project_id || null, title: f.title.trim(), kind: f.kind,
         client_note: f.note.trim() || null, created_by: profile!.id,
       }).select("id").single();
       if (error) throw new Error("Salvataggio non riuscito");
-      const paths: string[] = [];
-      for (const file of files) paths.push(await uploadFile("glowup-lavori", `${f.company_id}/${work.id}`, file));
+      workId = work.id;
+      const paths = await uploadWorkFiles(f.company_id, work.id, files);
       const { data: version, error: e2 } = await supabase.from("work_versions").insert({ work_id: work.id, company_id: f.company_id, number: 1, files: paths, team_note: f.note.trim() || null }).select("id").single();
       if (e2) throw new Error("Salvataggio dei file non riuscito");
       if (send) await sendToClient(work.id, version.id);
       navigate(`/admin/lavori/${work.id}`, { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Salvataggio non riuscito");
+      const message = err instanceof Error ? err.message : "Salvataggio non riuscito";
+      if (workId) navigate(`/admin/lavori/${workId}`, { replace: true, state: { uploadError: message } });
+      else setError(message);
       setConfirm(false);
     } finally {
       setBusy(false);
@@ -103,7 +105,7 @@ export function WorkNew() {
         </div>
         <div className="space-y-2">
           <Label>File</Label>
-          <FilePicker files={files} onChange={setFiles} />
+          <FilePicker files={files} onChange={setFiles} disabled={busy} />
         </div>
         <div className="space-y-2">
           <Label htmlFor="nota">Nota per il cliente</Label>
@@ -119,7 +121,7 @@ export function WorkNew() {
       <Modal open={confirm} onClose={() => !busy && setConfirm(false)}>
         <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-arancione text-viola"><Send className="h-6 w-6" /></span>
         <h2 className="mb-2 text-2xl">Inviare il lavoro a {clientName?.trade_name ?? clientName?.legal_name}?</h2>
-        <p className="mb-6 text-violetto">Il cliente riceve una notifica e può approvare o chiedere modifiche. Prima di inviarlo, Elisa lo deve aver rivisto di persona.</p>
+        <p className="mb-6 text-violetto">Il cliente può rispondere su tutto il lavoro oppure sui singoli file. Prima di inviarlo, Elisa lo deve aver rivisto di persona.</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Button variant="outline" size="lg" onClick={() => setConfirm(false)} disabled={busy}>Torna al modulo</Button>
           <Button variant="accent" size="lg" onClick={() => save(true)} disabled={busy}>{busy ? "Invio…" : "Sì, invia al cliente"}</Button>

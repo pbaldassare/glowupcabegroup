@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Navigate, useNavigate, useParams } from "react-router-dom";
+import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Pencil, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -10,13 +10,15 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { fileName, isImage } from "@/lib/files";
 import { cn } from "@/lib/utils";
-import type { Pin } from "@/lib/works";
+import { FileStage } from "@/components/works/FileStage";
+import { canReviewVersion, fileReviewOutcome, type Pin } from "@/lib/works";
 import { useWork } from "./useWork";
 
 /** Chiedo modifiche (mockup C5): tocchi l'immagine, scrivi la nota per ogni punto, più un commento generale. */
 export function RequestChanges() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const { profile } = useAuth();
   const q = useWork(id);
   const [pins, setPins] = useState<Pin[]>([]);
@@ -35,10 +37,17 @@ export function RequestChanges() {
 
   if (q.loading) return <div className="p-6"><Spinner /></div>;
   if (!q.data) return <div className="p-6"><ErrorText>{q.error}</ErrorText></div>;
-  const { work, versions, urls } = q.data;
-  if (work.status !== "da_approvare") return <Navigate to={`/lavori/${work.id}`} replace />;
+  const { work, versions, urls, feedback } = q.data;
   const current = versions[0];
-  const images = (current?.files ?? []).filter(isImage);
+  const files = current?.files ?? [];
+  const requestedIndex = params.get("file");
+  const targetFile = requestedIndex ? files[Number(requestedIndex) - 1] : undefined;
+  const reviews = feedback.filter((item) => item.version_id === current?.id);
+  if (!current || !canReviewVersion(work, reviews) || (params.has("versione") && params.get("versione") !== current.id) ||
+    (requestedIndex && (!targetFile || fileReviewOutcome(reviews, targetFile)))) {
+    return <Navigate to={`/lavori/${work.id}`} replace />;
+  }
+  const images = (targetFile ? [targetFile] : files).filter(isImage).filter((path) => urls[path]);
   const file = images[Math.min(fileIdx, images.length - 1)];
 
   function addPin(e: React.MouseEvent<HTMLDivElement>) {
@@ -56,6 +65,7 @@ export function RequestChanges() {
     const { error } = await supabase.from("feedback").insert({
       version_id: current.id, work_id: work.id, company_id: work.company_id, author_id: profile!.id,
       outcome: "modifiche", comment: comment.trim() || null, pins: clean,
+      ...(targetFile ? { file_path: targetFile } : {}),
     });
     setBusy(false);
     if (error) return setError("Invio non riuscito. Riprova.");
@@ -69,6 +79,7 @@ export function RequestChanges() {
         <h1 className="font-sans text-2xl font-semibold">Chiedo modifiche</h1>
       </div>
 
+      {targetFile && <p className="mb-3 break-all font-semibold text-viola">{fileName(targetFile)}</p>}
       {file ? (
         <>
           <p className="mb-3 text-violetto">Tocca l'immagine nel punto da cambiare.</p>
@@ -91,7 +102,10 @@ export function RequestChanges() {
           )}
         </>
       ) : (
-        <p className="mb-3 text-violetto">Questo lavoro non ha immagini: scrivici cosa cambiare nel commento.</p>
+        <>
+          {targetFile && <FileStage files={[targetFile]} urls={urls} />}
+          <p className="my-3 text-violetto">Scrivi nel commento cosa vuoi modificare.</p>
+        </>
       )}
 
       <div className="mt-4 space-y-3">
@@ -113,7 +127,7 @@ export function RequestChanges() {
       </div>
 
       <div className="mt-5 space-y-2">
-        <Label htmlFor="commento" className="font-semibold text-viola">Commento generale</Label>
+        <Label htmlFor="commento" className="font-semibold text-viola">{targetFile ? "Commento sul file" : "Commento sul lavoro"}</Label>
         <Textarea id="commento" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Scrivi qui se vuoi aggiungere altro" />
       </div>
 

@@ -1,34 +1,53 @@
-import { useRef } from "react";
-import { Upload, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, Upload, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
-/** Riquadro tratteggiato per scegliere i file (mockup T2), con anteprima delle immagini. */
-export function FilePicker({ files, onChange, accept = "image/*,video/*,application/pdf" }: { files: File[]; onChange: (f: File[]) => void; accept?: string }) {
+const accept = "image/*,video/*,application/pdf,.doc,.docx,.odt,.ppt,.pptx,.xls,.xlsx";
+
+function Thumbnail({ file }: { file: File }) {
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    if (!file.type.startsWith("image/")) return;
+    const url = URL.createObjectURL(file);
+    setSrc(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return src ? <img src={src} alt="" className="size-12 rounded-lg object-cover" /> : <span className="size-12 rounded-lg bg-secondary" />;
+}
+
+export function FilePicker({ files, onChange, disabled = false }: { files: File[]; onChange: (files: File[]) => void; disabled?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
+
+  function move(index: number, offset: number) {
+    const ordered = [...files];
+    [ordered[index], ordered[index + offset]] = [ordered[index + offset], ordered[index]];
+    onChange(ordered);
+  }
+
   return (
-    <div
-      className="rounded-3xl border-2 border-dashed border-violetto/50 p-4"
+    <div className="rounded-3xl border-2 border-dashed border-violetto/50 p-4"
       onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => { e.preventDefault(); onChange([...files, ...Array.from(e.dataTransfer.files)]); }}
-    >
-      <div className="flex flex-wrap gap-3">
-        {files.map((f, i) => (
-          <div key={i} className="relative h-24 w-24 overflow-hidden rounded-2xl bg-secondary">
-            {f.type.startsWith("image/") ? (
-              <img src={URL.createObjectURL(f)} alt={f.name} className="h-full w-full object-cover" />
-            ) : (
-              <span className="flex h-full items-center justify-center p-2 text-center text-xs text-viola">{f.name}</span>
-            )}
-            <button type="button" onClick={() => onChange(files.filter((_, j) => j !== i))} aria-label={`Togli ${f.name}`} className="absolute right-1 top-1 rounded-full bg-prugna/70 p-1 text-white">
-              <X className="h-3 w-3" />
-            </button>
-          </div>
-        ))}
-        <button type="button" onClick={() => input.current?.click()} className="flex h-24 w-24 flex-col items-center justify-center gap-1 rounded-2xl border border-border text-sm text-viola hover:bg-secondary">
-          <Upload className="h-5 w-5" /> Aggiungi
-        </button>
-      </div>
-      <p className="mt-3 text-xs text-violetto">Immagini, video o PDF (fino a 100 MB l'uno). Puoi trascinarli qui.</p>
-      <input ref={input} type="file" multiple hidden accept={accept} onChange={(e) => { onChange([...files, ...Array.from(e.target.files ?? [])]); e.target.value = ""; }} />
+      onDrop={(e) => { e.preventDefault(); if (!disabled) onChange([...files, ...Array.from(e.dataTransfer.files)]); }}>
+      {files.length > 0 && (
+        <ol className="mb-3 divide-y divide-border" aria-label="Ordine dei file">
+          {files.map((file, i) => (
+            <li key={i} className="flex items-center gap-2 py-2">
+              <Thumbnail key={`${file.name}-${file.lastModified}`} file={file} />
+              <span className="min-w-0 flex-1 truncate text-sm" title={file.name}>{i + 1}. {file.name}</span>
+              <Button type="button" size="icon" variant="ghost" disabled={disabled || i === 0} onClick={() => move(i, -1)} aria-label={`Sposta su ${file.name}`}><ArrowUp /></Button>
+              <Button type="button" size="icon" variant="ghost" disabled={disabled || i === files.length - 1} onClick={() => move(i, 1)} aria-label={`Sposta giù ${file.name}`}><ArrowDown /></Button>
+              <Button type="button" size="icon" variant="ghost" disabled={disabled} onClick={() => onChange(files.filter((_, n) => n !== i))} aria-label={`Togli ${file.name}`}><X /></Button>
+            </li>
+          ))}
+        </ol>
+      )}
+      <Button type="button" variant="outline" disabled={disabled} onClick={() => input.current?.click()}><Upload /> Aggiungi file</Button>
+      <p className="mt-3 text-xs text-violetto">Seleziona o trascina più file insieme. Le frecce cambiano l’ordine in cui il cliente li vedrà.</p>
+      <p className="mt-1 text-xs text-violetto">Immagini, video, PDF e documenti Office · fino a 100 MB per file.</p>
+      <input ref={input} type="file" multiple hidden disabled={disabled} accept={accept} onChange={(e) => {
+        onChange([...files, ...Array.from(e.target.files ?? [])]);
+        e.target.value = "";
+      }} />
     </div>
   );
 }

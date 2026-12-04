@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { CheckCircle2, MessageSquareText, PencilLine, Send, Trash2, Upload } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -9,19 +9,21 @@ import { Modal } from "@/components/ui/modal";
 import { ErrorText, Spinner } from "@/components/common";
 import { WorkStatusBadge } from "@/components/StatusBadge";
 import { FileStage } from "@/components/works/FileStage";
+import { FileReviewList } from "@/components/works/FileReviewList";
 import { FilePicker } from "@/components/works/FilePicker";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
-import { signedUrls, uploadFile } from "@/lib/files";
+import { fileName, signedUrls } from "@/lib/files";
 import { useQuery } from "@/lib/useQuery";
 import { formatDate, formatTime } from "@/lib/utils";
-import { companyName, sendToClient, type Feedback, type Version, type WorkRow } from "@/lib/works";
+import { canReviewVersion, companyName, latestVersion, sendToClient, uploadWorkFiles, type Feedback, type Version, type WorkRow } from "@/lib/works";
 
 type Person = { id: string; full_name: string | null; job_title: string | null };
 
 export function WorkDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { profile } = useAuth();
   const canWrite = profile?.team_role === "amministratore" || profile?.team_role === "operativo";
   const [newVersion, setNewVersion] = useState(false);
@@ -29,7 +31,8 @@ export function WorkDetail() {
   const [note, setNote] = useState("");
   const [confirm, setConfirm] = useState<null | string>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() => (location.state as { uploadError?: string } | null)?.uploadError ?? "");
+  const [selected, setSelected] = useState<Record<string, string>>({});
 
   const q = useQuery(async () => {
     const [w, v, fb] = await Promise.all([
@@ -38,6 +41,7 @@ export function WorkDetail() {
       supabase.from("feedback").select("*").eq("work_id", id!).order("created_at", { ascending: false }),
     ]);
     if (w.error) throw new Error("Lavoro non trovato");
+    if (v.error || fb.error) throw new Error("Non riusciamo a caricare le versioni e i riscontri.");
     const versions = (v.data as Version[]) ?? [];
     const feedback = (fb.data as Feedback[]) ?? [];
     const ids = [...new Set([...versions.map((x) => x.uploaded_by), ...feedback.map((x) => x.author_id)].filter(Boolean))] as string[];
@@ -50,6 +54,7 @@ export function WorkDetail() {
   if (!q.data) return <ErrorText>{q.error || "Lavoro non trovato"}</ErrorText>;
   const { work, versions, feedback, urls, people } = q.data;
   const latest = versions[0];
+  const latestSent = latestVersion(versions, true);
   const unsent = latest && !latest.sent_at;
 
   async function send(versionId: string) {
@@ -71,8 +76,7 @@ export function WorkDetail() {
     setBusy(true);
     setError("");
     try {
-      const paths: string[] = [];
-      for (const f of files) paths.push(await uploadFile("glowup-lavori", `${work.company_id}/${work.id}`, f));
+      const paths = await uploadWorkFiles(work.company_id, work.id, files);
       const { data, error } = await supabase.from("work_versions").insert({ work_id: work.id, company_id: work.company_id, number: 1, files: paths, team_note: note.trim() || null }).select("id").single();
       if (error) throw new Error("Caricamento della versione non riuscito");
       setNewVersion(false);
@@ -124,10 +128,16 @@ export function WorkDetail() {
         {versions.map((v) => {
           const fbs = feedback.filter((f) => f.version_id === v.id);
           const pins = fbs.flatMap((f) => f.pins ?? []);
+          const activeFile = selected[v.id] ?? v.files[0] ?? "";
+          const selectFile = (file: string) => setSelected((previous) => ({ ...previous, [v.id]: file }));
           const by = v.uploaded_by ? people[v.uploaded_by] : undefined;
           return (
             <Card key={v.id} className="grid gap-6 p-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-              <FileStage files={v.files} urls={urls} pins={pins} />
+              <div className="min-w-0">
+                <FileStage files={v.files} urls={urls} pins={pins} selectedFile={activeFile} onSelect={selectFile} />
+                {v.sent_at && v.files.length > 1 && <div className="mt-3"><FileReviewList files={v.files} feedback={fbs} active={activeFile} onSelect={selectFile}
+                  reviewing={v.id === latestSent?.id && canReviewVersion(work, fbs)} /></div>}
+              </div>
               <div className="space-y-4">
                 <div>
                   <p className="font-display text-xl text-viola">Versione {v.number}</p>
@@ -145,10 +155,13 @@ export function WorkDetail() {
                       {f.outcome === "approvato" ? "Approvato" : "Modifiche richieste"}
                       <span className="ml-auto text-xs font-normal text-violetto">{formatDate(f.created_at, { day: "numeric", month: "short" })} {formatTime(f.created_at)}</span>
                     </p>
+                    <p className="mb-2 break-all text-sm text-violetto">
+                      {f.file_path ? fileName(f.file_path) : f.reviewed_from_project ? "Intero lavoro · revisione dal progetto" : "Intero lavoro"}
+                    </p>
                     {f.pins?.length > 0 && (
                       <ol className="mb-2 space-y-1 text-sm">
                         {f.pins.map((p, i) => (
-                          <li key={i} className="flex gap-2"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-arancione text-[11px] font-bold text-viola">{pins.indexOf(p) + 1}</span>{p.text}</li>
+                          <li key={i} className="flex gap-2"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-arancione text-[11px] font-bold text-viola">{pins.indexOf(p) + 1}</span><span>{!f.file_path && <b>{fileName(p.file)} · </b>}{p.text}</span></li>
                         ))}
                       </ol>
                     )}
@@ -164,7 +177,7 @@ export function WorkDetail() {
       <Modal open={newVersion} onClose={() => !busy && setNewVersion(false)}>
         <h2 className="mb-4 text-2xl">Nuova versione</h2>
         <div className="space-y-4">
-          <FilePicker files={files} onChange={setFiles} />
+          <FilePicker files={files} onChange={setFiles} disabled={busy} />
           <div className="space-y-2">
             <Label htmlFor="nota-v">Nota per il cliente</Label>
             <Textarea id="nota-v" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Cosa abbiamo cambiato" />
@@ -180,7 +193,7 @@ export function WorkDetail() {
       <Modal open={!!confirm} onClose={() => !busy && setConfirm(null)}>
         <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-arancione text-viola"><Send className="h-6 w-6" /></span>
         <h2 className="mb-2 text-2xl">Inviare il lavoro a {companyName(work.companies)}?</h2>
-        <p className="mb-6 text-violetto">Il cliente riceve una notifica e può approvare o chiedere modifiche. Prima di inviarlo, Elisa lo deve aver rivisto di persona.</p>
+        <p className="mb-6 text-violetto">Il cliente può rispondere su tutto il lavoro oppure sui singoli file. Prima di inviarlo, Elisa lo deve aver rivisto di persona.</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Button variant="outline" size="lg" onClick={() => setConfirm(null)} disabled={busy}>Non ancora</Button>
           <Button variant="accent" size="lg" onClick={() => confirm && send(confirm)} disabled={busy}>{busy ? "Invio…" : "Sì, invia al cliente"}</Button>

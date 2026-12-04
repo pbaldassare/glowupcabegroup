@@ -34,6 +34,8 @@ export function ProjectDetail() {
   if (!q.data) return <ErrorText>{q.error}</ErrorText>;
   const { project, works, steps } = q.data;
   const current = STEPS.indexOf(project.step as (typeof STEPS)[number]);
+  const approvedCount = works.filter((work) => work.status === "approvato").length;
+  const changesCount = works.filter((work) => work.status === "in_modifica").length;
   const client = project.companies?.trade_name ?? project.companies?.legal_name;
 
   async function setStep(step: string) {
@@ -77,7 +79,9 @@ export function ProjectDetail() {
         </Section>
         <Section title="Lavori collegati">
           {!works.length ? <p className="text-sm text-violetto">Nessun lavoro collegato a questo progetto.</p> : (
-            <ul className="divide-y divide-border">
+            <>
+              <p className="mb-2 text-sm text-violetto">{approvedCount} approvati · {changesCount} in modifica</p>
+              <ul className="divide-y divide-border">
               {works.map((w) => (
                 <li key={w.id}>
                   <Link to={`/admin/lavori/${w.id}`} className="flex items-center justify-between gap-3 py-3">
@@ -86,7 +90,8 @@ export function ProjectDetail() {
                   </Link>
                 </li>
               ))}
-            </ul>
+              </ul>
+            </>
           )}
         </Section>
       </div>

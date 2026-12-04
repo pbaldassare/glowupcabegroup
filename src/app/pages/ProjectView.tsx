@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Check } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -6,29 +7,37 @@ import { ErrorText, Spinner } from "@/components/common";
 import { WorkStatusBadge } from "@/components/StatusBadge";
 import { WorkThumb, hashSeed } from "@/components/WorkThumb";
 import { StepArt, STEPS } from "@/components/projects/StepArt";
+import { ProjectReview } from "@/components/projects/ProjectReview";
 import { ProjectDocs } from "@/components/projects/ProjectDocs";
 import { supabase } from "@/lib/supabase";
 import { useQuery } from "@/lib/useQuery";
 import { cn, formatDate, relativeDay } from "@/lib/utils";
 import { stepLabel } from "@/lib/types";
-import { latestVersion, type WorkRow } from "@/lib/works";
+import { canReviewVersion, latestVersion, type WorkRow } from "@/lib/works";
 
 /** Pagina del progetto (mockup C7): i 4 step del metodo, cronologia, documenti e lavori collegati. */
 export function ProjectView() {
   const { id } = useParams();
+  const [notice, setNotice] = useState("");
   const q = useQuery(async () => {
     const [p, s, w] = await Promise.all([
       supabase.from("projects").select("id, title, step, updated_at, company_id").eq("id", id!).maybeSingle(),
       supabase.from("project_steps").select("step, reached_at").eq("project_id", id!).order("reached_at"),
-      supabase.from("works").select("id, title, status, kind, work_versions(id, number, files, sent_at)").eq("project_id", id!).order("sent_at", { ascending: false }),
+      supabase.from("works").select("id, title, status, kind, work_versions(id, number, files, sent_at, feedback(file_path, outcome))").eq("project_id", id!).order("sent_at", { ascending: false }),
     ]);
     if (!p.data) throw new Error("Progetto non trovato");
+    if (w.error) throw new Error("Non riusciamo a caricare i lavori del progetto.");
     return { project: p.data as { id: string; title: string; step: string; updated_at: string; company_id: string }, steps: (s.data as { step: string; reached_at: string }[]) ?? [], works: (w.data as unknown as WorkRow[]) ?? [] };
   }, [id]);
 
   if (q.loading) return <Spinner />;
   if (!q.data) return <ErrorText>{q.error}</ErrorText>;
   const { project, steps, works } = q.data;
+  const reviewable = works.flatMap((work) => {
+    const version = latestVersion(work.work_versions, true);
+    if (!version || !canReviewVersion(work, version.feedback ?? [])) return [];
+    return [{ versionId: version.id, title: work.title, number: version.number }];
+  });
   const current = STEPS.indexOf(project.step as (typeof STEPS)[number]);
   const lastReached = (s: string) => steps.filter((x) => x.step === s).pop()?.reached_at;
 
@@ -77,6 +86,8 @@ export function ProjectView() {
       <ProjectDocs projectId={project.id} companyId={project.company_id} canManage={false} />
 
       <h2 className="mb-3 mt-8 font-sans text-xl font-semibold">Lavori collegati</h2>
+      {notice && <p role="status" className="mb-3 text-sm text-viola">{notice}</p>}
+      {reviewable.length > 0 && <ProjectReview key={project.id} projectId={project.id} works={reviewable} onDone={(message) => { setNotice(message); q.reload(); }} />}
       {!works.length ? <p className="text-sm text-violetto">Ancora nessun lavoro per questo progetto.</p> : (
         <div className="space-y-3">
           {works.map((w) => {
@@ -87,7 +98,7 @@ export function ProjectView() {
                   <WorkThumb seed={hashSeed(w.id)} />
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold leading-tight text-viola">{w.title}</p>
-                    {v && <p className="text-sm text-violetto">Versione {v.number}</p>}
+                    {v && <p className="text-sm text-violetto">Versione {v.number} · {v.files.length} file</p>}
                   </div>
                   <WorkStatusBadge status={w.status} />
                 </Card>
