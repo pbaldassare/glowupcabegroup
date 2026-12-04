@@ -1,4 +1,4 @@
-import { MAX_MB, uploadFile } from "./files";
+import { isImage, MAX_MB, uploadFile } from "./files";
 import { supabase } from "./supabase";
 import type { WorkStatus } from "./types";
 
@@ -27,9 +27,22 @@ export async function sendToClient(workId: string, versionId: string) {
   if (error) throw new Error(error.message);
 }
 
+export const WORK_IMAGE_MAX_MB = 50;
+
+export function isWorkImage(file: File) {
+  return file.type.toLowerCase().startsWith("image/") || isImage(file.name) || /\.(heif|tiff?|bmp|svg|jxl|dng|raw)$/i.test(file.name);
+}
+
+export function workFileError(file: File) {
+  const maxMb = isWorkImage(file) ? WORK_IMAGE_MAX_MB : MAX_MB;
+  return file.size > maxMb * 1024 * 1024 ? `“${file.name}” supera ${maxMb} MB.` : null;
+}
+
 export async function uploadWorkFiles(companyId: string, workId: string, files: File[]) {
-  const tooLarge = files.find((file) => file.size > MAX_MB * 1024 * 1024);
-  if (tooLarge) throw new Error(`"${tooLarge.name}" supera ${MAX_MB} MB`);
+  for (const file of files) {
+    const error = workFileError(file);
+    if (error) throw new Error(error);
+  }
 
   const paths: string[] = [];
   for (let i = 0; i < files.length; i += 3) {

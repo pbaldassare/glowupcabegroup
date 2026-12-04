@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Images, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { MAX_MB } from "@/lib/files";
+import { cn } from "@/lib/utils";
+import { isWorkImage, workFileError, WORK_IMAGE_MAX_MB } from "@/lib/works";
 
 const accept = "image/*,video/*,application/pdf,.doc,.docx,.odt,.ppt,.pptx,.xls,.xlsx";
 
 function Thumbnail({ file }: { file: File }) {
   const [src, setSrc] = useState("");
   useEffect(() => {
-    if (!file.type.startsWith("image/")) return;
+    if (!isWorkImage(file)) return;
     const url = URL.createObjectURL(file);
     setSrc(url);
     return () => URL.revokeObjectURL(url);
@@ -17,6 +20,27 @@ function Thumbnail({ file }: { file: File }) {
 
 export function FilePicker({ files, onChange, disabled = false }: { files: File[]; onChange: (files: File[]) => void; disabled?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
+  const dragDepth = useRef(0);
+  const [dragging, setDragging] = useState(false);
+  const [errors, setErrors] = useState<string[]>([]);
+
+  function add(incoming: FileList | null) {
+    if (disabled || !incoming?.length) return;
+    const valid: File[] = [];
+    const rejected: string[] = [];
+    for (const file of Array.from(incoming)) {
+      const error = workFileError(file);
+      if (error) rejected.push(error);
+      else valid.push(file);
+    }
+    setErrors(rejected);
+    if (valid.length) onChange([...files, ...valid]);
+  }
+
+  function endDrag() {
+    dragDepth.current = 0;
+    setDragging(false);
+  }
 
   function move(index: number, offset: number) {
     const ordered = [...files];
@@ -25,9 +49,42 @@ export function FilePicker({ files, onChange, disabled = false }: { files: File[
   }
 
   return (
-    <div className="rounded-3xl border-2 border-dashed border-violetto/50 p-4"
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => { e.preventDefault(); if (!disabled) onChange([...files, ...Array.from(e.dataTransfer.files)]); }}>
+    <div role="group" aria-label="Caricamento dei file del lavoro"
+      className={cn("rounded-3xl border-2 border-dashed border-violetto/50 p-4 transition-colors", dragging && !disabled && "border-viola bg-secondary")}
+      onDragEnter={(e) => {
+        if (disabled || !e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        dragDepth.current += 1;
+        setDragging(true);
+      }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = disabled ? "none" : "copy";
+      }}
+      onDragLeave={() => {
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (!dragDepth.current) endDrag();
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        endDrag();
+        add(e.dataTransfer.files);
+      }}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Images aria-hidden="true" className="size-6 shrink-0 text-viola" />
+          <div>
+            <p className="font-semibold text-viola">{dragging && !disabled ? "Rilascia qui i file" : "Trascina qui una o più immagini"}</p>
+            <p className="text-xs text-violetto">Foto fino a {WORK_IMAGE_MAX_MB} MB ciascuna. Video e documenti fino a {MAX_MB} MB per file.</p>
+          </div>
+        </div>
+        <Button type="button" variant="outline" disabled={disabled} onClick={() => input.current?.click()}><Upload /> Aggiungi file</Button>
+      </div>
+      {errors.length > 0 && (
+        <ul role="alert" className="mb-3 space-y-1 text-sm text-destructive">
+          {errors.map((error, i) => <li key={i}>{error}</li>)}
+        </ul>
+      )}
       {files.length > 0 && (
         <ol className="mb-3 divide-y divide-border" aria-label="Ordine dei file">
           {files.map((file, i) => (
@@ -41,11 +98,9 @@ export function FilePicker({ files, onChange, disabled = false }: { files: File[
           ))}
         </ol>
       )}
-      <Button type="button" variant="outline" disabled={disabled} onClick={() => input.current?.click()}><Upload /> Aggiungi file</Button>
-      <p className="mt-3 text-xs text-violetto">Seleziona o trascina più file insieme. Le frecce cambiano l’ordine in cui il cliente li vedrà.</p>
-      <p className="mt-1 text-xs text-violetto">Immagini, video, PDF e documenti Office · fino a 100 MB per file.</p>
+      {files.length > 1 && <p className="text-xs text-violetto">Usa le frecce per cambiare l’ordine in cui il cliente vedrà i file.</p>}
       <input ref={input} type="file" multiple hidden disabled={disabled} accept={accept} onChange={(e) => {
-        onChange([...files, ...Array.from(e.target.files ?? [])]);
+        add(e.target.files);
         e.target.value = "";
       }} />
     </div>
