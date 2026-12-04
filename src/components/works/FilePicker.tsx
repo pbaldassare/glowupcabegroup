@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Images, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { MAX_MB } from "@/lib/files";
+import { fileName, isImage, MAX_MB } from "@/lib/files";
 import { cn } from "@/lib/utils";
 import { isWorkImage, workFileError, WORK_IMAGE_MAX_MB } from "@/lib/works";
 
@@ -18,7 +18,16 @@ function Thumbnail({ file }: { file: File }) {
   return src ? <img src={src} alt="" className="size-12 rounded-lg object-cover" /> : <span className="size-12 rounded-lg bg-secondary" />;
 }
 
+export type WorkFileItem = { file: File } | { path: string; url?: string };
+const itemName = (item: WorkFileItem) => "file" in item ? item.file.name : fileName(item.path);
+
 export function FilePicker({ files, onChange, disabled = false }: { files: File[]; onChange: (files: File[]) => void; disabled?: boolean }) {
+  return <WorkFilePicker items={files.map((file) => ({ file }))} onChange={(items) => {
+    onChange(items.flatMap((item) => "file" in item ? [item.file] : []));
+  }} disabled={disabled} />;
+}
+
+export function WorkFilePicker({ items, onChange, disabled = false }: { items: WorkFileItem[]; onChange: (items: WorkFileItem[]) => void; disabled?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
   const [dragging, setDragging] = useState(false);
@@ -34,7 +43,7 @@ export function FilePicker({ files, onChange, disabled = false }: { files: File[
       else valid.push(file);
     }
     setErrors(rejected);
-    if (valid.length) onChange([...files, ...valid]);
+    if (valid.length) onChange([...items, ...valid.map((file) => ({ file }))]);
   }
 
   function endDrag() {
@@ -43,7 +52,7 @@ export function FilePicker({ files, onChange, disabled = false }: { files: File[
   }
 
   function move(index: number, offset: number) {
-    const ordered = [...files];
+    const ordered = [...items];
     [ordered[index], ordered[index + offset]] = [ordered[index + offset], ordered[index]];
     onChange(ordered);
   }
@@ -85,20 +94,25 @@ export function FilePicker({ files, onChange, disabled = false }: { files: File[
           {errors.map((error, i) => <li key={i}>{error}</li>)}
         </ul>
       )}
-      {files.length > 0 && (
+      {items.length > 0 && (
         <ol className="mb-3 divide-y divide-border" aria-label="Ordine dei file">
-          {files.map((file, i) => (
-            <li key={i} className="flex items-center gap-2 py-2">
-              <Thumbnail key={`${file.name}-${file.lastModified}`} file={file} />
-              <span className="min-w-0 flex-1 truncate text-sm" title={file.name}>{i + 1}. {file.name}</span>
-              <Button type="button" size="icon" variant="ghost" disabled={disabled || i === 0} onClick={() => move(i, -1)} aria-label={`Sposta su ${file.name}`}><ArrowUp /></Button>
-              <Button type="button" size="icon" variant="ghost" disabled={disabled || i === files.length - 1} onClick={() => move(i, 1)} aria-label={`Sposta giù ${file.name}`}><ArrowDown /></Button>
-              <Button type="button" size="icon" variant="ghost" disabled={disabled} onClick={() => onChange(files.filter((_, n) => n !== i))} aria-label={`Togli ${file.name}`}><X /></Button>
-            </li>
-          ))}
+          {items.map((item, i) => {
+            const name = itemName(item);
+            return (
+              <li key={i} className="flex items-center gap-2 py-2">
+                {"file" in item ? <Thumbnail key={`${name}-${item.file.lastModified}`} file={item.file} /> :
+                  item.url && isImage(item.path) ? <img src={item.url} alt="" className="size-12 rounded-lg object-cover" /> :
+                    <span className="size-12 rounded-lg bg-secondary" />}
+                <span className="min-w-0 flex-1 truncate text-sm" title={name}>{i + 1}. {name}</span>
+                <Button type="button" size="icon" variant="ghost" disabled={disabled || i === 0} onClick={() => move(i, -1)} aria-label={`Sposta su ${name}`}><ArrowUp /></Button>
+                <Button type="button" size="icon" variant="ghost" disabled={disabled || i === items.length - 1} onClick={() => move(i, 1)} aria-label={`Sposta giù ${name}`}><ArrowDown /></Button>
+                <Button type="button" size="icon" variant="ghost" disabled={disabled} onClick={() => onChange(items.filter((_, n) => n !== i))} aria-label={`Togli ${name}`}><X /></Button>
+              </li>
+            );
+          })}
         </ol>
       )}
-      {files.length > 1 && <p className="text-xs text-violetto">Usa le frecce per cambiare l’ordine in cui il cliente vedrà i file.</p>}
+      {items.length > 1 && <p className="text-xs text-violetto">Usa le frecce per cambiare l’ordine in cui il cliente vedrà i file.</p>}
       <input ref={input} type="file" multiple hidden disabled={disabled} accept={accept} onChange={(e) => {
         add(e.target.files);
         e.target.value = "";

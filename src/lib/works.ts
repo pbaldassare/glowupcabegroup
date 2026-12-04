@@ -7,6 +7,7 @@ export type Version = { id: string; work_id: string; number: number; files: stri
 export type ReviewOutcome = "approvato" | "modifiche";
 export type Feedback = { id: string; version_id: string; outcome: ReviewOutcome; file_path: string | null; reviewed_from_project: string | null; comment: string | null; pins: Pin[]; author_id: string | null; created_at: string };
 export type WorkRow = {
+  updated_at: string;
   id: string; title: string; kind: string | null; status: WorkStatus; client_note: string | null; created_at: string; sent_at: string | null;
   company_id: string; project_id: string | null; created_by: string | null;
   companies?: { legal_name: string; trade_name: string | null } | null;

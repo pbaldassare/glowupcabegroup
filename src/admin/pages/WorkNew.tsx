@@ -21,6 +21,7 @@ type Project = { id: string; title: string; company_id: string };
 export function WorkNew() {
   const { profile } = useAuth();
   const navigate = useNavigate();
+  const isOperator = profile?.team_role === "operativo";
   const [params] = useSearchParams();
   const [f, setF] = useState({ company_id: params.get("cliente") ?? "", project_id: params.get("progetto") ?? "", title: "", kind: "Post", note: "" });
   const [files, setFiles] = useState<File[]>([]);
@@ -53,7 +54,7 @@ export function WorkNew() {
       const { data: version, error: e2 } = await supabase.from("work_versions").insert({ work_id: work.id, company_id: f.company_id, number: 1, files: paths, team_note: f.note.trim() || null }).select("id").single();
       if (e2) throw new Error("Salvataggio dei file non riuscito");
       if (send) await sendToClient(work.id, version.id);
-      navigate(`/admin/lavori/${work.id}`, { replace: true });
+      navigate(`/admin/lavori/${work.id}`, { replace: true, state: send ? null : { savedDraft: true } });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Salvataggio non riuscito";
       if (workId) navigate(`/admin/lavori/${workId}`, { replace: true, state: { uploadError: message } });
@@ -68,6 +69,8 @@ export function WorkNew() {
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
+    if (isOperator) { void save(false); return; }
     if (!files.length) return setError("Aggiungi almeno un file.");
     setConfirm(true);
   }
@@ -113,8 +116,14 @@ export function WorkNew() {
         </div>
         <ErrorText>{error}</ErrorText>
         <div className="flex flex-wrap justify-end gap-3">
-          <Button type="button" variant="outline" size="lg" disabled={busy || !f.company_id || !f.title.trim()} onClick={() => save(false)}>Salva come bozza</Button>
-          <Button type="submit" variant="accent" size="lg" disabled={busy}><Send /> Invia al cliente</Button>
+          {isOperator ? (
+            <Button type="submit" variant="accent" size="lg" disabled={busy}>{busy ? "Salvataggio…" : "Salva come bozza"}</Button>
+          ) : (
+            <>
+              <Button type="button" variant="outline" size="lg" disabled={busy || !f.company_id || !f.title.trim()} onClick={() => save(false)}>Salva come bozza</Button>
+              <Button type="submit" variant="accent" size="lg" disabled={busy}><Send /> Invia al cliente</Button>
+            </>
+          )}
         </div>
       </form>
 

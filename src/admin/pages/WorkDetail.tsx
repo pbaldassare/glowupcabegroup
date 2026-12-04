@@ -9,6 +9,7 @@ import { Modal } from "@/components/ui/modal";
 import { ErrorText, Spinner } from "@/components/common";
 import { WorkStatusBadge } from "@/components/StatusBadge";
 import { FileStage } from "@/components/works/FileStage";
+import { WorkDraftForm } from "@/admin/WorkDraftForm";
 import { FileReviewList } from "@/components/works/FileReviewList";
 import { FilePicker } from "@/components/works/FilePicker";
 import { supabase } from "@/lib/supabase";
@@ -26,6 +27,8 @@ export function WorkDetail() {
   const location = useLocation();
   const { profile } = useAuth();
   const canWrite = profile?.team_role === "amministratore" || profile?.team_role === "operativo";
+  const [editingDraft, setEditingDraft] = useState(false);
+  const [notice, setNotice] = useState(() => (location.state as { savedDraft?: boolean } | null)?.savedDraft ? "Bozza salvata." : "");
   const [newVersion, setNewVersion] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [note, setNote] = useState("");
@@ -56,6 +59,7 @@ export function WorkDetail() {
   const latest = versions[0];
   const latestSent = latestVersion(versions, true);
   const unsent = latest && !latest.sent_at;
+  const canEditDraft = canWrite && (work.status === "bozza" || (unsent && work.status !== "approvato"));
 
   async function send(versionId: string) {
     setBusy(true);
@@ -63,6 +67,7 @@ export function WorkDetail() {
     try {
       await sendToClient(work.id, versionId);
       setConfirm(null);
+      setNotice("Lavoro inviato al cliente.");
       q.reload();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Invio non riuscito");
@@ -82,8 +87,9 @@ export function WorkDetail() {
       setNewVersion(false);
       setFiles([]);
       setNote("");
+      setNotice("Versione salvata come bozza.");
       await q.reload();
-      setConfirm(data.id);
+      if (profile?.team_role === "amministratore") setConfirm(data.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Caricamento non riuscito");
     } finally {
@@ -115,14 +121,17 @@ export function WorkDetail() {
       </header>
 
       <div className="mb-8 flex flex-wrap gap-3">
-        {canWrite && unsent && <Button variant="accent" onClick={() => setConfirm(latest.id)}><Send /> Invia al cliente</Button>}
-        {canWrite && !unsent && work.status !== "approvato" && (
+        {canEditDraft && <Button variant="outline" onClick={() => { setNotice(""); setEditingDraft(true); }}><PencilLine /> Modifica bozza</Button>}
+        {canWrite && unsent && <Button variant="accent" disabled={!latest.files.length} onClick={() => setConfirm(latest.id)}><Send /> Invia all’azienda</Button>}
+        {canWrite && !unsent && work.status !== "approvato" && work.status !== "bozza" && (
           <Button variant={work.status === "in_modifica" ? "accent" : "outline"} onClick={() => setNewVersion(true)}><Upload /> Carica una nuova versione</Button>
         )}
-        <Button variant="outline" onClick={writeToClient}><MessageSquareText /> Scrivi al cliente su questo lavoro</Button>
+        {work.status !== "bozza" && <Button variant="outline" onClick={writeToClient}><MessageSquareText /> Scrivi al cliente su questo lavoro</Button>}
         {canWrite && work.status === "bozza" && <Button variant="ghost" className="text-destructive" onClick={remove}><Trash2 /> Elimina bozza</Button>}
       </div>
       <ErrorText>{error}</ErrorText>
+      {notice && <p role="status" className="mb-4 text-sm text-viola">{notice}</p>}
+      {canEditDraft && !latest?.files.length && <p className="mb-4 text-sm text-violetto">Aggiungi almeno un file alla bozza per poterla inviare.</p>}
 
       <div className="space-y-6">
         {versions.map((v) => {
@@ -173,6 +182,19 @@ export function WorkDetail() {
           );
         })}
       </div>
+
+      <Modal open={editingDraft && !!canEditDraft} onClose={() => {
+        if (busy) return;
+        setEditingDraft(false);
+        q.reload();
+      }} className="sm:max-w-2xl">
+        {editingDraft && canEditDraft && <WorkDraftForm work={work} version={unsent ? latest : undefined} urls={urls} busy={busy} onBusyChange={setBusy} onDone={() => {
+          setEditingDraft(false);
+          setError("");
+          setNotice("Modifiche salvate in bozza.");
+          q.reload();
+        }} />}
+      </Modal>
 
       <Modal open={newVersion} onClose={() => !busy && setNewVersion(false)}>
         <h2 className="mb-4 text-2xl">Nuova versione</h2>
