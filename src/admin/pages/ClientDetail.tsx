@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Download, FileText, Plus, Trash2, Upload, UserPlus, X } from "lucide-react";
+import { FileText, Plus, Trash2, Upload, UserPlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -15,9 +15,11 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { downloadUrl, uploadFile } from "@/lib/files";
 import { useQuery } from "@/lib/useQuery";
-import { cn, euro, formatDate } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 import { stepLabel } from "@/lib/types";
-import { invoiceBadge, invoiceLabel, invoiceState, type Invoice } from "@/lib/invoices";
+import type { Invoice } from "@/lib/invoices";
+import { InvoiceForm } from "@/admin/InvoiceForm";
+import { InvoiceList } from "@/admin/InvoiceList";
 
 type Company = { id: string; legal_name: string; trade_name: string | null; sector: string | null; contact_name: string | null; phone: string | null; email: string | null; status: "attivo" | "chiuso"; client_since: string | null; closed_at: string | null };
 type Person = { id: string; full_name: string | null; job_title: string | null; email: string | null; kind: string; last_seen_at: string | null; client_invite_sent_at: string | null; active: boolean };
@@ -196,7 +198,7 @@ export function ClientDetail() {
         {modal === "progetto" && <NewProject companyId={company.id} services={catalogS} />}
         {modal === "contratto" && <ContractForm companyId={company.id} onDone={reload} />}
         {modal === "servizio" && <ServiceForm companyId={company.id} services={catalogS} packages={catalogP} onDone={reload} />}
-        {modal === "fattura" && <InvoiceForm companyId={company.id} contracts={contracts} onDone={reload} />}
+        {modal === "fattura" && <InvoiceForm companyId={company.id} contractId={contracts[0]?.id} onDone={reload} />}
         {modal === "invito" && canInvite && <InviteForm
           companyId={company.id}
           defaultEmail={account?.email ?? company.email ?? ""}
@@ -243,39 +245,6 @@ function CompanyData({ company, canEdit, onSaved, onError }: { company: Company;
   );
 }
 
-export function InvoiceList({ invoices, canEdit, onChanged, onError, showClient = false }: { invoices: Invoice[]; canEdit: boolean; onChanged: () => void; onError: (m: string) => void; showClient?: boolean }) {
-  if (!invoices.length) return <p className="text-sm text-violetto">Nessuna fattura.</p>;
-  async function setStatus(i: Invoice, status: Invoice["status"]) {
-    const { error } = await supabase.from("invoices").update({ status, paid_on: status === "pagata" ? new Date().toISOString().slice(0, 10) : null }).eq("id", i.id);
-    if (error) onError("Stato non aggiornato"); else onChanged();
-  }
-  async function open(p: string) { const u = await downloadUrl("glowup-documenti", p); if (u) window.open(u, "_blank", "noopener"); }
-  return (
-    <ul className="divide-y divide-border">
-      {invoices.map((i) => {
-        const st = invoiceState(i);
-        return (
-          <li key={i.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
-            <span className="min-w-0 flex-1">
-              <b className="text-viola">n. {i.number}</b>{showClient && i.companies ? ` · ${i.companies.trade_name ?? i.companies.legal_name}` : ""}
-              <span className="block text-violetto">{d(i.issued_on)}{i.due_on ? ` · scade ${d(i.due_on)}` : ""}{i.paid_on ? ` · pagata ${d(i.paid_on)}` : ""}</span>
-            </span>
-            <b className="text-viola">{euro(i.amount)}</b>
-            {canEdit ? (
-              <div className="w-36">
-                <Select value={i.status === "pagata" ? "pagata" : "da_pagare"} onChange={(e) => setStatus(i, e.target.value as Invoice["status"])} aria-label={`Stato fattura ${i.number}`}>
-                  <option value="da_pagare">{st === "scaduta" ? "Scaduta" : "Da pagare"}</option>
-                  <option value="pagata">Pagata</option>
-                </Select>
-              </div>
-            ) : <span className={cn("rounded-full px-3 py-1 text-xs font-semibold", invoiceBadge[st])}>{invoiceLabel[st]}</span>}
-            {i.file_path && <Button size="sm" variant="ghost" onClick={() => open(i.file_path!)} aria-label="Apri PDF"><Download /></Button>}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
 
 function useSubmit(onDone: () => void) {
   const [busy, setBusy] = useState(false);
@@ -323,29 +292,6 @@ function ServiceForm({ companyId, services, packages, onDone }: { companyId: str
       <Field label="Descrizione (una riga)"><Input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
       <ErrorText>{error}</ErrorText>
       <Button type="submit" variant="accent" className="w-full" disabled={busy}>Aggiungi</Button>
-    </form>
-  );
-}
-
-function InvoiceForm({ companyId, contracts, onDone }: { companyId: string; contracts: Contract[]; onDone: () => void }) {
-  const [f, setF] = useState({ number: "", issued_on: new Date().toISOString().slice(0, 10), amount: "", due_on: "", contract_id: contracts[0]?.id ?? "" });
-  const [file, setFile] = useState<File | null>(null);
-  const { busy, error, submit } = useSubmit(onDone);
-  return (
-    <form onSubmit={submit(async () => {
-      const path = file ? await uploadFile("glowup-documenti", `${companyId}/fatture`, file) : null;
-      must(await supabase.from("invoices").insert({ company_id: companyId, number: f.number.trim(), issued_on: f.issued_on, amount: Number(f.amount.replace(",", ".")), due_on: f.due_on || null, contract_id: f.contract_id || null, file_path: path }));
-    })} className="space-y-4">
-      <h2 className="text-2xl">Nuova fattura</h2>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Numero"><Input required value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} /></Field>
-        <Field label="Importo (€)"><Input required inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="1220,00" /></Field>
-        <Field label="Data"><Input type="date" required value={f.issued_on} onChange={(e) => setF({ ...f, issued_on: e.target.value })} /></Field>
-        <Field label="Scadenza"><Input type="date" value={f.due_on} onChange={(e) => setF({ ...f, due_on: e.target.value })} /></Field>
-      </div>
-      <Field label="PDF della fattura"><Input type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field>
-      <ErrorText>{error}</ErrorText>
-      <Button type="submit" variant="accent" className="w-full" disabled={busy}>{busy ? "Salvataggio…" : "Salva la fattura"}</Button>
     </form>
   );
 }
