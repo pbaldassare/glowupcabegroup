@@ -9,8 +9,9 @@ import { Modal } from "@/components/ui/modal";
 import { ErrorText, Spinner } from "@/components/common";
 import { SharedFiles } from "@/components/SharedFiles";
 import { Section, Field } from "./client/Section";
+import { InviteForm } from "./client/InviteForm";
 import { ProjectForm as NewProject } from "@/admin/ProjectForm";
-import { api, supabase } from "@/lib/supabase";
+import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { downloadUrl, uploadFile } from "@/lib/files";
 import { useQuery } from "@/lib/useQuery";
@@ -19,7 +20,7 @@ import { stepLabel } from "@/lib/types";
 import { invoiceBadge, invoiceLabel, invoiceState, type Invoice } from "@/lib/invoices";
 
 type Company = { id: string; legal_name: string; trade_name: string | null; sector: string | null; contact_name: string | null; phone: string | null; email: string | null; status: "attivo" | "chiuso"; client_since: string | null; closed_at: string | null };
-type Person = { id: string; full_name: string | null; job_title: string | null; email: string | null; kind: string; invited_at: string | null; last_seen_at: string | null };
+type Person = { id: string; full_name: string | null; job_title: string | null; email: string | null; kind: string; last_seen_at: string | null; client_invite_sent_at: string | null; active: boolean };
 type Project = { id: string; title: string; step: string; service_id: string | null; due_on: string | null };
 type Contract = { id: string; file_path: string | null; signed_on: string | null; starts_on: string | null; ends_on: string | null };
 type CompanyService = { id: string; description: string | null; services: { name: string } | null; packages: { name: string } | null };
@@ -38,12 +39,13 @@ export function ClientDetail() {
   const seesMoney = isAdmin || role === "commerciale";
   const [modal, setModal] = useState<null | "contratto" | "servizio" | "fattura" | "progetto" | "invito">(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   const q = useQuery(async () => {
     const [c, people, team, refs, projects, contracts, services, invoices, catalogS, catalogP] = await Promise.all([
       supabase.from("companies").select("*").eq("id", id!).single(),
-      supabase.from("profiles").select("id, full_name, job_title, email, kind, invited_at, last_seen_at").eq("company_id", id!),
-      supabase.from("profiles").select("id, full_name, job_title, email, kind, invited_at, last_seen_at").eq("kind", "team").eq("active", true),
+      supabase.from("profiles").select("id, full_name, job_title, email, kind, last_seen_at, client_invite_sent_at, active").eq("company_id", id!).eq("kind", "cliente"),
+      supabase.from("profiles").select("id, full_name, job_title, email, kind, last_seen_at, client_invite_sent_at, active").eq("kind", "team").eq("active", true),
       supabase.from("company_team").select("team_user_id").eq("company_id", id!),
       supabase.from("projects").select("id, title, step, service_id, due_on").eq("company_id", id!).order("created_at"),
       supabase.from("contracts").select("id, file_path, signed_on, starts_on, ends_on").eq("company_id", id!).order("signed_on", { ascending: false }),
@@ -70,6 +72,7 @@ export function ClientDetail() {
   if (q.loading) return <Spinner />;
   if (!q.data) return <ErrorText>{q.error}</ErrorText>;
   const { company, account, team, refs, projects, contracts, services, invoices, catalogS, catalogP } = q.data;
+  const canInvite = isAdmin && company.status === "attivo" && (!account || (account.active && !account.last_seen_at));
   const reload = () => { setModal(null); setError(""); q.reload(); };
   const run = async (fn: () => PromiseLike<{ error: unknown }>, msg = "Operazione non riuscita") => {
     const { error } = await fn();
@@ -91,22 +94,23 @@ export function ClientDetail() {
         </div>
       </header>
       <ErrorText>{error}</ErrorText>
+      {notice && <p role="status" className="mb-4 text-sm text-viola">{notice}</p>}
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <CompanyData company={company} canEdit={isAdmin} onSaved={reload} onError={setError} />
+        <CompanyData company={company} canEdit={canProjects} onSaved={reload} onError={setError} />
 
         <Section title="Account e referenti">
-          {account ? (
-            <p className="mb-4 text-sm">
-              <b className="text-viola">{account.email}</b><br />
-              <span className="text-violetto">{account.last_seen_at ? `Ultimo accesso ${d(account.last_seen_at)}` : account.invited_at ? `Invitato il ${d(account.invited_at)}` : "Account attivo"}</span>
-            </p>
-          ) : (
-            <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-violetto">
-              Nessun account per questo cliente.
-              {isAdmin && company.status === "attivo" && <Button size="sm" variant="outline" onClick={() => setModal("invito")}><UserPlus /> Invita il cliente</Button>}
-            </div>
-          )}
+          <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-violetto">
+            {account ? (
+              <p>
+                <b className="text-viola">{account.email}</b><br />
+                {!account.active ? "Account disattivato" : account.last_seen_at ? `Ultimo accesso ${d(account.last_seen_at)}` : account.client_invite_sent_at ? `Email inviata il ${d(account.client_invite_sent_at)}` : "In attesa di attivazione"}
+              </p>
+            ) : <p>Nessun account per questo cliente.</p>}
+            {canInvite && <Button size="sm" variant="outline" onClick={() => { setNotice(""); setModal("invito"); }}>
+              <UserPlus /> {account?.client_invite_sent_at ? "Reinvia invito" : "Invia invito"}
+            </Button>}
+          </div>
           <p className="mb-2 text-sm font-medium">Referenti (ricevono gli avvisi dei suoi messaggi)</p>
           <div className="flex flex-wrap gap-2">
             {team.map((t) => {
@@ -114,9 +118,9 @@ export function ClientDetail() {
               return (
                 <button
                   key={t.id}
-                  disabled={!isAdmin}
+                  disabled={!canProjects}
                   onClick={() => run(() => (on ? supabase.from("company_team").delete().eq("company_id", company.id).eq("team_user_id", t.id) : supabase.from("company_team").insert({ company_id: company.id, team_user_id: t.id })))}
-                  className={cn("rounded-full px-3 py-1.5 text-sm", on ? "bg-viola text-white" : "border border-dashed border-border text-violetto", !isAdmin && !on && "hidden")}
+                  className={cn("rounded-full px-3 py-1.5 text-sm", on ? "bg-viola text-white" : "border border-dashed border-border text-violetto", !canProjects && !on && "hidden")}
                 >
                   {on ? "✓ " : "+ "}{t.full_name}{t.job_title ? ` · ${t.job_title}` : ""}
                 </button>
@@ -188,12 +192,17 @@ export function ClientDetail() {
         </Section>
       </div>
 
-      <Modal open={!!modal} onClose={() => setModal(null)}>
+      <Modal open={!!modal} onClose={() => { if (modal === "invito") reload(); else setModal(null); }}>
         {modal === "progetto" && <NewProject companyId={company.id} services={catalogS} />}
         {modal === "contratto" && <ContractForm companyId={company.id} onDone={reload} />}
         {modal === "servizio" && <ServiceForm companyId={company.id} services={catalogS} packages={catalogP} onDone={reload} />}
         {modal === "fattura" && <InvoiceForm companyId={company.id} contracts={contracts} onDone={reload} />}
-        {modal === "invito" && <InviteForm companyId={company.id} defaultEmail={company.email ?? ""} name={company.contact_name ?? ""} onDone={reload} />}
+        {modal === "invito" && canInvite && <InviteForm
+          companyId={company.id}
+          defaultEmail={account?.email ?? company.email ?? ""}
+          existingAccount={!!account}
+          onDone={(message) => { setNotice(message); reload(); }}
+        />}
       </Modal>
     </>
   );
@@ -219,7 +228,7 @@ function CompanyData({ company, canEdit, onSaved, onError }: { company: Company;
     <Section title="Dati del cliente">
       <form onSubmit={save} className="grid gap-3 sm:grid-cols-2">
         {fields.map(([k, label]) => (
-          <Field key={k} label={label}><Input value={(f[k] as string) ?? ""} disabled={!canEdit} required={k === "legal_name"} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></Field>
+          <Field key={k} label={label}><Input type={k === "email" ? "email" : "text"} value={(f[k] as string) ?? ""} disabled={!canEdit} required={k === "legal_name"} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></Field>
         ))}
         <Field label="Cliente da"><Input type="date" value={f.client_since ?? ""} disabled={!canEdit} onChange={(e) => setF({ ...f, client_since: e.target.value })} /></Field>
         <Field label="Stato">
@@ -337,38 +346,6 @@ function InvoiceForm({ companyId, contracts, onDone }: { companyId: string; cont
       <Field label="PDF della fattura"><Input type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field>
       <ErrorText>{error}</ErrorText>
       <Button type="submit" variant="accent" className="w-full" disabled={busy}>{busy ? "Salvataggio…" : "Salva la fattura"}</Button>
-    </form>
-  );
-}
-
-function InviteForm({ companyId, defaultEmail, name, onDone }: { companyId: string; defaultEmail: string; name: string; onDone: () => void }) {
-  const [email, setEmail] = useState(defaultEmail);
-  const [link, setLink] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function invite(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      const r = await api<{ email_sent: boolean; invite_link?: string }>("invite", { kind: "cliente", email: email.trim(), full_name: name || undefined, company_id: companyId });
-      if (r.email_sent) onDone(); else setLink(r.invite_link ?? "");
-    } catch (err) { setError(err instanceof Error ? err.message : "Invito non riuscito"); } finally { setBusy(false); }
-  }
-  if (link) return (
-    <div className="space-y-3">
-      <h2 className="text-2xl">Account creato</h2>
-      <p className="text-violetto">La mail non è configurata: invia tu questo link al cliente per fargli scegliere la password.</p>
-      <Input readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
-      <Button onClick={onDone} className="w-full">Fatto</Button>
-    </div>
-  );
-  return (
-    <form onSubmit={invite} className="space-y-4">
-      <h2 className="text-2xl">Invita il cliente</h2>
-      <Field label="Mail di accesso"><Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-      <ErrorText>{error}</ErrorText>
-      <Button type="submit" variant="accent" className="w-full" disabled={busy}>Crea l'account</Button>
     </form>
   );
 }

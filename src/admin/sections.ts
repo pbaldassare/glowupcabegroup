@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardList, FolderKanban, Home, Inbox, LayoutGrid, Lightbulb, MessageSquareText, Receipt, Star, Users } from "lucide-react";
+import { CalendarDays, ClipboardList, FolderKanban, Home, Inbox, LayoutGrid, ListChecks, Lightbulb, MessageSquareText, Receipt, Star, Users } from "lucide-react";
 import type { TeamRole } from "@/lib/types";
 
 export type Section = { path: string; label: string; icon: typeof Home; roles: TeamRole[]; description: string };
@@ -17,6 +17,7 @@ export const sections: Section[] = [
   { path: "richieste", label: "Richieste visitatori", icon: Inbox, roles: ["amministratore", "commerciale"], description: "Leggi i questionari dei visitatori, imposta le fasce prenotabili, fissa le call e segna l'esito; alla firma trasforma il visitatore in cliente." },
   { path: "questionari", label: "Questionari", icon: Star, roles: all, description: "Questionari conoscitivi e di gradimento, conferma dell'analisi strategica." },
   { path: "fatture", label: "Fatture", icon: Receipt, roles: ["amministratore", "commerciale"], description: "Carica le fatture (PDF e dati) e segui lo stato dei pagamenti." },
+  { path: "registro-attivita", label: "Registro attività", icon: ListChecks, roles: ["amministratore"], description: "" },
   { path: "utenti", label: "Utenti del team", icon: ClipboardList, roles: ["amministratore"], description: "Aggiungi o togli persone del team e impostane il ruolo." },
 ];
 

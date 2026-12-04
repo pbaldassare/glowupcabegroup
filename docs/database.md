@@ -49,7 +49,9 @@ I file SQL sono in `supabase/migrations/`.
 
 | | Amministratore | Operativo | Commerciale | Cliente | Visitatore |
 |---|---|---|---|---|---|
-| Aziende | gestisce | legge | legge | la propria | — |
+| Aziende | gestisce | crea e modifica | legge | la propria | — |
+| Referenti del cliente | gestisce | gestisce | legge | — | — |
+| Email di invito cliente | invia | — | — | riceve | — |
 | Contratti, servizi, fatture | gestisce | — | legge | i propri (lettura) | — |
 | Progetti, lavori, versioni | gestisce | gestisce | legge | i propri, **senza bozze** né versioni non inviate | — |
 | Approvo / Chiedo modifiche | — | — | — | sì, solo sull'ultima versione | — |
@@ -107,6 +109,12 @@ Nascono nel database (tabella `notifications`, il centro notifiche dell'app) a o
 
 Chi fa l'azione non riceve la propria notifica. Ogni utente può spegnere un tipo di notifica con `profiles.notification_prefs`, per esempio `{"consiglio": false}`.
 
+## Creazione clienti e registro attività
+
+La creazione dalla sezione Clienti salva l'anagrafica. L'amministratore può inviare l'invito dall'elenco o dalla scheda. L'account viene creato al primo invito e il cliente imposta la password tramite un link personale. Per un account ancora in attesa di accesso, il reinvio usa l'indirizzo associato all'account.
+
+**Registro attività** è visibile agli amministratori nel pannello. Mostra gli eventi storici già presenti e, dalla nuova migrazione, include gli accessi, l'esito degli inviti e le modifiche a referenti, account, materiali, messaggi, questionari e cataloghi. I dettagli omettono il testo dei messaggi, le risposte ai questionari e i link di invito.
+
 ## Funzioni lato server (Edge Functions)
 
 Codice in `supabase/functions/`. Tutte rispondono solo a `POST` e restituiscono JSON (`{ "error": "..." }` in caso di errore).
@@ -115,7 +123,7 @@ Codice in `supabase/functions/`. Tutte rispondono solo a `POST` e restituiscono 
 
 | Percorso | Chi | Body | Cosa fa |
 |---|---|---|---|
-| `/glowup-api/invite` | amministratore | `{ kind: "cliente"\|"team", email, full_name?, company_id?, team_role? }` | Crea l'account e manda la mail "Imposta la password" (se Resend non è configurato restituisce il link da inoltrare) |
+| `/glowup-api/invite` | amministratore | `{ kind: "cliente"\|"team", email, full_name?, company_id?, team_role? }` | Crea l'account e manda la mail "Imposta la password" (per i clienti è un invio manuale; se l'email non parte restituisce il link da inoltrare) |
 | `/glowup-api/convert-visitor` | amministratore | `{ visitor_user_id, company_id? \| company? }` | Alla firma: crea l'azienda, trasforma il visitatore in cliente, collega il questionario |
 | `/glowup-api/slots` | utenti Gl0w-up | `{ from?: "YYYY-MM-DD", days?: 14 }` | Orari liberi del commerciale (lun–ven, fasce di `availability`, almeno 2 ore di anticipo) |
 | `/glowup-api/book-call` | visitatore | `{ starts_at, mode: "telefono"\|"in_sede" }` | Prenota la call su uno slot ancora libero, *da confermare*; una sola call aperta per visitatore |
@@ -132,7 +140,7 @@ Crea i promemoria del giorno dopo e spedisce push e mail delle notifiche in coda
 | Nome | Serve per | Obbligatorio |
 |---|---|---|
 | `GLOWUP_APP_URL`, `GLOWUP_ADMIN_URL` | Link nelle mail e negli inviti | **impostati** (`https://glowupcabegroup.pages.dev` e `.../admin`) |
-| `RESEND_API_KEY`, `GLOWUP_MAIL_FROM` | Mail (es. `Gl0w-up <ciao@dominio>`, dominio verificato su Resend) | rimandato: per ora niente mail |
+| `RESEND_API_KEY`, `GLOWUP_MAIL_FROM` | Mail (es. `Gl0w-up <ciao@dominio>`, dominio verificato su Resend) | sì, per inviare le email di invito dal pannello |
 | `GLOWUP_VAPID_PUBLIC_KEY`, `GLOWUP_VAPID_PRIVATE_KEY`, `GLOWUP_VAPID_SUBJECT` | Notifiche push (chiavi da `npx web-push generate-vapid-keys`) | per le push |
 | `GLOWUP_CRON_SECRET` | Protegge `glowup-dispatch` | sì, per pianificarla |
 | `GLOWUP_ALLOWED_ORIGIN` | Limita le chiamate al dominio dell'app (predefinito `*`) | consigliato |

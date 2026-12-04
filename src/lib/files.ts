@@ -1,6 +1,6 @@
 import { supabase } from "./supabase";
 
-export type Bucket = "glowup-lavori" | "glowup-documenti" | "glowup-condivisi" | "glowup-messaggi" | "glowup-consigli";
+export type Bucket = "glowup-lavori" | "glowup-documenti" | "glowup-condivisi" | "glowup-messaggi" | "glowup-consigli" | "glowup-questionari";
 
 export const MAX_MB = 100;
 
@@ -22,8 +22,8 @@ export async function signedUrls(bucket: Bucket, paths: string[]): Promise<Recor
   return Object.fromEntries((data ?? []).filter((x) => x.path && x.signedUrl).map((x) => [x.path!, x.signedUrl]));
 }
 
-export async function downloadUrl(bucket: Bucket, path: string): Promise<string | null> {
-  const { data } = await supabase.storage.from(bucket).createSignedUrl(path, 3600, { download: fileName(path) });
+export async function downloadUrl(bucket: Bucket, path: string, name = fileName(path)): Promise<string | null> {
+  const { data } = await supabase.storage.from(bucket).createSignedUrl(path, 3600, { download: name });
   return data?.signedUrl ?? null;
 }
 

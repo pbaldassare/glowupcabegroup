@@ -58,7 +58,7 @@ export function AdminLayout() {
           <Logo light className="text-3xl" />
           <button onClick={signOut} className="lg:hidden" aria-label="Esci"><LogOut className="h-5 w-5" /></button>
         </div>
-        <nav aria-label="Sezioni del pannello" className="overflow-x-auto px-3 pb-3 lg:flex-1 lg:overflow-visible lg:p-0">
+        <nav aria-label="Sezioni del pannello" className="overflow-x-auto px-3 pb-3 lg:flex-1 lg:min-h-0 lg:overflow-x-hidden lg:overflow-y-auto lg:p-0">
           <ul className="flex gap-1 lg:flex-col">
             {visible.map(({ path, label, icon: Icon }) => (
               <li key={path} className="shrink-0">
@@ -80,7 +80,7 @@ export function AdminLayout() {
           <button onClick={signOut} aria-label="Esci" className="rounded-full p-2 hover:bg-white/10"><LogOut className="h-5 w-5" /></button>
         </div>
       </aside>
-      <main className="flex-1 px-5 py-6 lg:px-12 lg:py-10">
+      <main className="min-w-0 flex-1 px-5 py-6 lg:px-12 lg:py-10">
         <Outlet />
       </main>
     </div>

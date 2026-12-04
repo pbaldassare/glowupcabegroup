@@ -1,5 +1,5 @@
 // Funzioni comuni alle Edge Functions di Gl0w-up.
-import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.49.4";
+import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 
 export const corsHeaders = {
   "Access-Control-Allow-Origin": Deno.env.get("GLOWUP_ALLOWED_ORIGIN") ?? "*",
@@ -21,7 +21,7 @@ export class HttpError extends Error {
 }
 
 /** Client con service_role sullo schema glowup: ignora la RLS, usarlo solo dopo i controlli. */
-export function adminClient(): SupabaseClient {
+export function adminClient() {
   return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     db: { schema: "glowup" },
     auth: { persistSession: false, autoRefreshToken: false },
@@ -39,7 +39,7 @@ export type Profile = {
 };
 
 /** Utente che chiama la funzione, con il suo profilo Gl0w-up attivo. */
-export async function getCaller(req: Request, db: SupabaseClient): Promise<Profile> {
+export async function getCaller(req: Request, db: ReturnType<typeof adminClient>): Promise<Profile> {
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!token) throw new HttpError(401, "Accesso richiesto");
   const { data, error } = await db.auth.getUser(token);
@@ -81,11 +81,12 @@ export function serve(handler: (req: Request) => Promise<Response>) {
 // ---------- Mail (Resend) ----------
 export const mailConfigured = () => Boolean(Deno.env.get("RESEND_API_KEY"));
 
-export async function sendEmail(to: string, subject: string, html: string): Promise<boolean> {
+export async function sendEmail(to: string, subject: string, html: string, signal?: AbortSignal): Promise<boolean> {
   const key = Deno.env.get("RESEND_API_KEY");
   if (!key) return false;
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
+    signal,
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       from: Deno.env.get("GLOWUP_MAIL_FROM") ?? "Gl0w-up <onboarding@resend.dev>",
@@ -155,7 +156,7 @@ export type Slot = { starts_at: string; team_user_id: string; minutes: number };
  * Slot liberi dei commerciali tra fromDay (incluso) e i giorni successivi.
  * Esclude gli slot passati o entro 2 ore e quelli che si sovrappongono ad appuntamenti non annullati.
  */
-export async function freeSlots(db: SupabaseClient, fromDay: string, days: number): Promise<Slot[]> {
+export async function freeSlots(db: ReturnType<typeof adminClient>, fromDay: string, days: number): Promise<Slot[]> {
   days = Math.min(Math.max(days, 1), 31);
   const { data: avail, error } = await db
     .from("availability")

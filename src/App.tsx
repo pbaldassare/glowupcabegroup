@@ -44,6 +44,7 @@ import { Questionnaires } from "@/admin/pages/Questionnaires";
 import { AdminProjects } from "@/admin/pages/Projects";
 import { ProjectDetail } from "@/admin/pages/ProjectDetail";
 import { ProjectView } from "@/app/pages/ProjectView";
+import { AuditLog } from "@/admin/pages/AuditLog";
 import { Placeholder } from "@/admin/pages/Placeholder";
 
 /** Area app: solo clienti e visitatori. Il team viene mandato al backoffice. */
@@ -85,6 +86,7 @@ const adminRoutes = (
     <Route path="/admin/imposta-password" element={<SetPassword />} />
     <Route path="/admin" element={<RequireTeam><AdminLayout /></RequireTeam>}>
       <Route index element={<Overview />} />
+      <Route path="registro-attivita" element={<AuditLog />} />
       <Route path="clienti" element={<Clients />} />
       <Route path="clienti/:id" element={<ClientDetail />} />
       <Route path="fatture" element={<AdminInvoices />} />
