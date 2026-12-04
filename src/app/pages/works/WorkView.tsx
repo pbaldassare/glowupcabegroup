@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Check, MessageSquareText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -10,19 +10,21 @@ import { FileReviewList } from "@/components/works/FileReviewList";
 import { FileStage } from "@/components/works/FileStage";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
-import { fileName } from "@/lib/files";
+import { fileName, isImage } from "@/lib/files";
 import { canReviewVersion, fileReviewOutcome } from "@/lib/works";
 import { formatDate, relativeDay } from "@/lib/utils";
-import { useWork } from "./useWork";
+import { useWork, type FileReviewNavigation, type FileReviewPosition } from "./useWork";
 
 /** Dettaglio del lavoro (mockup C4): anteprima, nota del team, Approvo / Chiedo modifiche. */
 export function WorkView() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { profile } = useAuth();
   const q = useWork(id);
-  const [selectedFile, setSelectedFile] = useState("");
-  const [notice, setNotice] = useState("");
+  const restored = (location.state as { fileReview?: FileReviewNavigation } | null)?.fileReview;
+  const [selection, setSelection] = useState<FileReviewPosition | undefined>(() => restored?.outcome ? undefined : restored);
+  const [saved, setSaved] = useState<FileReviewNavigation | undefined>(() => restored?.outcome ? restored : undefined);
   const [showOld, setShowOld] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -35,11 +37,26 @@ export function WorkView() {
   const note = current?.team_note ?? work.client_note;
 
   const files = current?.files ?? [];
-  const activeFile = files.includes(selectedFile) ? selectedFile : files[0];
   const reviews = feedback.filter((item) => item.version_id === current?.id);
   const reviewOpen = !!current && canReviewVersion(work, reviews);
   const perFile = files.length > 1;
-  const fileDone = activeFile && fileReviewOutcome(reviews, activeFile);
+  const imageSeries = perFile && files.every(isImage);
+  const decisions = files.map((file) => fileReviewOutcome(reviews, file));
+  const approvedCount = decisions.filter((outcome) => outcome === "approvato").length;
+  const changesCount = decisions.filter((outcome) => outcome === "modifiche").length;
+  const pins = reviews.flatMap((f) => f.pins ?? []);
+  const pending = files.filter((_, i) => !decisions[i]);
+  const reviewedCount = files.length - pending.length;
+  const completed = perFile && !pending.length;
+  const recent = saved?.versionId === current?.id && saved && files.includes(saved.file) ? saved : undefined;
+  const recentIndex = recent ? files.indexOf(recent.file) : -1;
+  const nextFile = pending.find((file) => files.indexOf(file) > recentIndex) ?? pending[0];
+  const activeFile = selection && selection.versionId === current?.id && files.includes(selection.file)
+    ? selection.file
+    : (reviewOpen ? nextFile : undefined) ?? recent?.file ?? files[0];
+  const activeOutcome = activeFile && fileReviewOutcome(reviews, activeFile);
+  const selectFile = (file: string) => { if (!busy) setSelection({ versionId: current.id, file }); };
+  const visibleReviews = completed ? reviews : reviews.filter((f) => !f.file_path || f.file_path === activeFile);
   const scope = (item: (typeof feedback)[number]) =>
     item.file_path ? fileName(item.file_path) : item.reviewed_from_project ? "Intero lavoro · revisione dal progetto" : "Intero lavoro";
 
@@ -50,12 +67,12 @@ export function WorkView() {
   };
 
   async function approve(file?: string) {
-    if (!current || !profile) return;
+    if (!current || !profile || busy) return;
     if (!file && reviews.some((review) => review.outcome === "modifiche") &&
       !window.confirm("Vuoi approvare tutto, inclusi i file su cui hai chiesto modifiche?")) return;
     setBusy(true);
     setError("");
-    setNotice("");
+    setSaved(undefined);
     const { error } = await supabase.from("feedback").insert({
       version_id: current.id, work_id: work.id, company_id: work.company_id, author_id: profile.id,
       outcome: "approvato", ...(file ? { file_path: file } : {}),
@@ -67,7 +84,8 @@ export function WorkView() {
       return;
     }
     if (file) {
-      setNotice(`${fileName(file)} approvato.`);
+      setSelection(undefined);
+      setSaved({ versionId: current.id, file, outcome: "approvato" });
       q.reload();
     } else {
       navigate(`/lavori/${work.id}/approvato`, { replace: true });
@@ -81,12 +99,37 @@ export function WorkView() {
         <WorkStatusBadge status={work.status} className="px-4 py-1.5 text-sm" />
       </div>
 
-      <FileStage files={files} urls={urls} pins={reviews.flatMap((f) => f.pins ?? [])} selectedFile={activeFile} onSelect={setSelectedFile} />
-
-      <h1 className="mt-5 text-2xl leading-tight">{work.title}</h1>
+      <h1 className="text-2xl leading-tight">{work.title}</h1>
       <p className="mt-1 text-violetto">
         {[work.projects?.title ?? work.kind, current && `Versione ${current.number}`, current?.sent_at && `inviato ${relativeDay(current.sent_at)}`].filter(Boolean).join(" · ")}
       </p>
+
+      {perFile && (reviewOpen || completed) && (
+        <Card className="mt-4 space-y-2 p-4">
+          <h2 className="font-sans font-semibold text-viola">{completed ? "Revisione completata" : imageSeries ? "Rivedi le immagini" : "Rivedi i file"}</h2>
+          <p aria-live="polite" className="text-sm text-violetto">{reviewedCount} di {files.length} {imageSeries ? "immagini riviste" : "file rivisti"}</p>
+          {completed ? (
+            <p className="text-sm text-viola">
+              {approvedCount} {imageSeries ? (approvedCount === 1 ? "approvata" : "approvate") : (approvedCount === 1 ? "approvato" : "approvati")} · {changesCount} da modificare
+            </p>
+          ) : <progress className="block h-2 w-full accent-viola" value={reviewedCount} max={files.length} aria-label="Avanzamento della revisione" />}
+        </Card>
+      )}
+
+      <FileStage files={files} urls={urls} pins={pins} selectedFile={activeFile} onSelect={selectFile}
+        itemLabel={imageSeries ? "Immagine" : "File"} className="mt-4" />
+
+      {perFile && reviewOpen && !activeOutcome && (
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <Button variant="accent" onClick={() => approve(activeFile)} disabled={busy}><Check /> {busy ? "Salvataggio…" : imageSeries ? "Approva immagine" : "Approva file"}</Button>
+          <Button variant="outline" onClick={() => navigate(changesUrl(activeFile))} disabled={busy}>Chiedi modifiche</Button>
+        </div>
+      )}
+      {perFile && activeOutcome && reviewOpen && nextFile && (
+        <Button type="button" className="mt-3 w-full" variant="accent" onClick={() => selectFile(nextFile)}>
+          {imageSeries ? "Vai alla prossima immagine da rivedere" : "Vai al prossimo file da rivedere"}
+        </Button>
+      )}
 
       {note && (
         <Card className="mt-5 flex gap-3 p-4">
@@ -99,41 +142,37 @@ export function WorkView() {
       )}
 
       <ErrorText>{error}</ErrorText>
-      {notice && <p role="status" className="mt-4 text-sm text-viola">{notice}</p>}
+      {recent?.outcome && <p role="status" className="mt-4 text-sm text-viola">
+        {recent.outcome === "approvato" ? "Approvazione salvata" : "Richiesta di modifiche salvata"} · {fileName(recent.file)}
+      </p>}
 
       {perFile && (
-        <Card className="mt-5 space-y-3 p-4">
-          <h2 className="font-sans text-lg font-semibold">Revisione per file</h2>
-          <FileReviewList files={files} feedback={reviews} active={activeFile} onSelect={setSelectedFile} reviewing={reviewOpen} />
-          {reviewOpen && !fileDone && (
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="accent" onClick={() => approve(activeFile)} disabled={busy}><Check /> Approva file</Button>
-              <Button variant="outline" asChild><Link to={changesUrl(activeFile)}>Modifiche al file</Link></Button>
-            </div>
-          )}
+        <Card className="mt-5 space-y-2 p-4">
+          <h2 className="font-sans text-lg font-semibold">Riscontro per {imageSeries ? "immagine" : "file"}</h2>
+          <FileReviewList files={files} feedback={reviews} active={activeFile} onSelect={selectFile} reviewing={reviewOpen} />
         </Card>
       )}
 
       {reviewOpen && (
         <div className="mt-5 grid grid-cols-2 gap-3">
-          <Button variant="accent" size="lg" className="rounded-3xl" onClick={() => approve()} disabled={busy}><Check /> {perFile ? "Approva tutto" : "Approvo"}</Button>
-          <Button variant="outline" size="lg" className="rounded-3xl border-viola px-3" asChild>
-            <Link to={changesUrl()}> {perFile ? "Modifiche al lavoro" : "Chiedo modifiche"}</Link>
+          <Button variant={perFile ? "outline" : "accent"} size="lg" className="rounded-3xl" onClick={() => approve()} disabled={busy}><Check /> {perFile ? "Approva tutto" : "Approvo"}</Button>
+          <Button variant="outline" size="lg" className="rounded-3xl border-viola px-3" onClick={() => navigate(changesUrl())} disabled={busy}>
+            {perFile ? "Modifiche al lavoro" : "Chiedo modifiche"}
           </Button>
         </div>
       )}
       {work.status === "in_modifica" && (
         <p className="mt-5 rounded-3xl bg-secondary p-4 text-viola">
-          {reviewOpen ? "Il team ha ricevuto le modifiche. Puoi continuare a rivedere gli altri file di questa versione." : "Il team ha ricevuto le modifiche e potrà inviarti una nuova versione."}
+          {reviewOpen && pending.length ? "Il team ha ricevuto le modifiche. Puoi continuare la revisione." : "Il team ha ricevuto le modifiche e potrà inviarti una nuova versione."}
         </p>
       )}
-      {reviews.length > 0 && (
+      {visibleReviews.length > 0 && (
         <div className="mt-4 space-y-2" aria-label="Riscontri inviati">
-          {reviews.filter((f) => !f.file_path || f.file_path === activeFile).map((f) => (
+          {visibleReviews.map((f) => (
             <p key={f.id} className="rounded-2xl bg-secondary p-3 text-sm text-prugna">
               <b className="text-viola">{scope(f)} · {f.outcome === "approvato" ? "Approvato" : "Modifiche richieste"}</b>
               {f.comment && <span className="block">{f.comment}</span>}
-              {(f.pins ?? []).map((p, i) => <span key={i} className="block">{fileName(p.file)} · {p.text}</span>)}
+              {(f.pins ?? []).map((p, i) => <span key={i} className="block">{pins.indexOf(p) + 1}. {fileName(p.file)} · {p.text}</span>)}
             </p>
           ))}
         </div>

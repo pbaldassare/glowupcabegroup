@@ -1,7 +1,10 @@
 import { supabase } from "@/lib/supabase";
 import { signedUrls } from "@/lib/files";
 import { useQuery } from "@/lib/useQuery";
-import type { Feedback, Version, WorkRow } from "@/lib/works";
+import type { Feedback, ReviewOutcome, Version, WorkRow } from "@/lib/works";
+
+export type FileReviewPosition = { versionId: string; file: string };
+export type FileReviewNavigation = FileReviewPosition & { outcome?: ReviewOutcome };
 
 type Person = { id: string; full_name: string | null; job_title: string | null };
 

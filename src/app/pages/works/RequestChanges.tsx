@@ -12,7 +12,7 @@ import { fileName, isImage } from "@/lib/files";
 import { cn } from "@/lib/utils";
 import { FileStage } from "@/components/works/FileStage";
 import { canReviewVersion, fileReviewOutcome, type Pin } from "@/lib/works";
-import { useWork } from "./useWork";
+import { useWork, type FileReviewNavigation } from "./useWork";
 
 /** Chiedo modifiche (mockup C5): tocchi l'immagine, scrivi la nota per ogni punto, più un commento generale. */
 export function RequestChanges() {
@@ -58,28 +58,40 @@ export function RequestChanges() {
   }
 
   async function submit() {
+    if (busy || !profile) return;
     const clean = pins.filter((p) => p.text.trim()).map((p) => ({ ...p, text: p.text.trim() }));
     if (!clean.length && !comment.trim()) return setError("Tocca un punto dell'immagine o scrivi un commento.");
     setBusy(true);
     setError("");
     const { error } = await supabase.from("feedback").insert({
-      version_id: current.id, work_id: work.id, company_id: work.company_id, author_id: profile!.id,
+      version_id: current.id, work_id: work.id, company_id: work.company_id, author_id: profile.id,
       outcome: "modifiche", comment: comment.trim() || null, pins: clean,
       ...(targetFile ? { file_path: targetFile } : {}),
     });
     setBusy(false);
     if (error) return setError("Invio non riuscito. Riprova.");
-    navigate(`/lavori/${work.id}`, { replace: true });
+    const fileReview: FileReviewNavigation | undefined = targetFile
+      ? { file: targetFile, versionId: current.id, outcome: "modifiche" }
+      : undefined;
+    navigate(`/lavori/${work.id}`, { replace: true, state: { fileReview } });
   }
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col px-5 pb-[max(env(safe-area-inset-bottom),1.5rem)] pt-[max(env(safe-area-inset-top),1.5rem)]">
       <div className="mb-4 flex items-center gap-4">
-        <BackButton to={`/lavori/${work.id}`} />
+        <BackButton onClickOverride={() => {
+          if (busy) return;
+          const fileReview: FileReviewNavigation | undefined = targetFile ? { file: targetFile, versionId: current.id } : undefined;
+          navigate(`/lavori/${work.id}`, { replace: true, state: { fileReview } });
+        }} />
         <h1 className="font-sans text-2xl font-semibold">Chiedo modifiche</h1>
       </div>
 
-      {targetFile && <p className="mb-3 break-all font-semibold text-viola">{fileName(targetFile)}</p>}
+      {targetFile && (
+        <p className="mb-3 break-all text-sm text-violetto">
+          {isImage(targetFile) ? "Immagine" : "File"} {requestedIndex} di {files.length} · <b className="text-viola">{fileName(targetFile)}</b>
+        </p>
+      )}
       {file ? (
         <>
           <p className="mb-3 text-violetto">Tocca l'immagine nel punto da cambiare.</p>
@@ -134,7 +146,7 @@ export function RequestChanges() {
       <ErrorText>{error}</ErrorText>
       <div className="mt-auto pt-6">
         <Button variant="accent" size="lg" className="w-full rounded-3xl text-lg" onClick={submit} disabled={busy}>
-          <Send className="!size-5" /> {busy ? "Invio…" : "Invia le modifiche"}
+          <Send className="!size-5" /> {busy ? "Salvataggio…" : targetFile ? "Salva e continua" : "Invia le modifiche"}
         </Button>
       </div>
     </div>

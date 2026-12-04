@@ -5,9 +5,9 @@ import { fileName, isImage, isVideo } from "@/lib/files";
 import type { Pin } from "@/lib/works";
 import { cn } from "@/lib/utils";
 
-export function FileStage({ files, urls, pins = [], className, selectedFile, onSelect }: {
+export function FileStage({ files, urls, pins = [], className, selectedFile, onSelect, itemLabel = "File" }: {
   files: string[]; urls: Record<string, string>; pins?: Pin[]; className?: string;
-  selectedFile?: string; onSelect?: (file: string) => void;
+  selectedFile?: string; onSelect?: (file: string) => void; itemLabel?: "File" | "Immagine";
 }) {
   const [active, setActive] = useState<string>();
   if (!files.length) {
@@ -50,12 +50,12 @@ export function FileStage({ files, urls, pins = [], className, selectedFile, onS
       </div>
       {files.length > 1 && (
         <div className="mt-2 flex items-center justify-between gap-2">
-          <Button type="button" size="icon" variant="outline" aria-label="File precedente" disabled={i === 0} onClick={() => select(files[i - 1])}><ChevronLeft /></Button>
+          <Button type="button" size="icon" variant="outline" aria-label={`${itemLabel} precedente`} disabled={i === 0} onClick={() => select(files[i - 1])}><ChevronLeft /></Button>
           <p aria-live="polite" className="min-w-0 text-center text-sm text-violetto">
-            <span className="block">File {i + 1} di {files.length}</span>
+            <span className="block">{itemLabel} {i + 1} di {files.length}</span>
             <span className="block truncate font-medium text-viola" title={fileName(f)}>{fileName(f)}</span>
           </p>
-          <Button type="button" size="icon" variant="outline" aria-label="File successivo" disabled={i === files.length - 1} onClick={() => select(files[i + 1])}><ChevronRight /></Button>
+          <Button type="button" size="icon" variant="outline" aria-label={`${itemLabel} ${itemLabel === "Immagine" ? "successiva" : "successivo"}`} disabled={i === files.length - 1} onClick={() => select(files[i + 1])}><ChevronRight /></Button>
         </div>
       )}
     </div>
