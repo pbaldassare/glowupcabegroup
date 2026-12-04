@@ -13,6 +13,7 @@ import { unwrap, useQuery } from "@/lib/useQuery";
 const pageSize = 25;
 const actions: Record<string, string> = {
   insert: "Creazione", update: "Modifica", delete: "Eliminazione", sign_in: "Accesso",
+  questionnaire_assigned: "Assegnazione", questionnaire_answered: "Risposte inviate",
   invite_sent: "Email inviata", invite_link: "Link generato", invite_failed: "Invio non riuscito",
 };
 const entities: Record<string, string> = {
@@ -21,7 +22,7 @@ const entities: Record<string, string> = {
   projects: "Progetti", project_files: "Documenti di progetto", works: "Lavori", work_versions: "Versioni",
   feedback: "Approvazioni e richieste", appointments: "Appuntamenti", availability: "Disponibilità",
   visitors: "Visitatori", tips: "Consigli", services: "Catalogo servizi", packages: "Pacchetti",
-  questionnaires: "Questionari", questionnaire_uploads: "Allegati questionari", shared_files: "Materiali condivisi", messages: "Messaggi",
+  questionnaires: "Questionari", questionnaire_templates: "Modelli questionari", questionnaire_assignments: "Questionari assegnati", questionnaire_uploads: "Allegati questionari", shared_files: "Materiali condivisi", messages: "Messaggi",
 };
 
 type Event = {

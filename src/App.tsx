@@ -17,7 +17,7 @@ import { Works } from "@/app/pages/Works";
 import { Messages } from "@/app/pages/Messages";
 import { Calendar } from "@/app/pages/Calendar";
 import { MySpace } from "@/app/pages/MySpace";
-import { Tips } from "@/app/pages/Tips";
+import { TipDetails, Tips } from "@/app/pages/Tips";
 import { WorkView } from "@/app/pages/works/WorkView";
 import { RequestChanges } from "@/app/pages/works/RequestChanges";
 import { Approved } from "@/app/pages/works/Approved";
@@ -27,6 +27,7 @@ import { Invoices } from "@/app/pages/space/Invoices";
 import { Archive } from "@/app/pages/space/Archive";
 import { Materials } from "@/app/pages/space/Materials";
 import { Settings } from "@/app/pages/space/Settings";
+import { AssignedQuestionnaire, AssignedQuestionnaires } from "@/app/pages/space/AssignedQuestionnaires";
 import { Survey } from "@/app/pages/space/Survey";
 import { Notifications } from "@/app/pages/Notifications";
 import { AdminLayout } from "@/admin/AdminLayout";
@@ -40,6 +41,7 @@ import { ClientDetail } from "@/admin/pages/ClientDetail";
 import { AdminInvoices } from "@/admin/pages/Invoices";
 import { AdminCalendar } from "@/admin/pages/Calendar";
 import { Requests } from "@/admin/pages/Requests";
+import { AdminTips } from "@/admin/pages/Tips";
 import { Questionnaires } from "@/admin/pages/Questionnaires";
 import { AdminProjects } from "@/admin/pages/Projects";
 import { ProjectDetail } from "@/admin/pages/ProjectDetail";
@@ -93,6 +95,7 @@ const adminRoutes = (
       <Route path="calendario" element={<AdminCalendar />} />
       <Route path="richieste" element={<Requests />} />
       <Route path="questionari" element={<Questionnaires />} />
+      <Route path="consigli" element={<AdminTips />} />
       <Route path="progetti" element={<AdminProjects />} />
       <Route path="progetti/:id" element={<ProjectDetail />} />
       <Route path="lavori" element={<AdminWorks />} />
@@ -132,6 +135,7 @@ export default function App() {
         <Route index element={<HomeSwitch />} />
         <Route path="messaggi" element={<Messages />} />
         <Route path="consigli" element={<Tips />} />
+        <Route path="consigli/:id" element={<TipDetails />} />
         <Route path="notifiche" element={<Notifications />} />
         <Route path="lavori" element={<RequireApp clientOnly><Works /></RequireApp>} />
         <Route path="progetti/:id" element={<RequireApp clientOnly><ProjectView /></RequireApp>} />
@@ -143,6 +147,8 @@ export default function App() {
         <Route path="il-mio-spazio/fatture" element={<RequireApp clientOnly><Invoices /></RequireApp>} />
         <Route path="il-mio-spazio/archivio" element={<RequireApp clientOnly><Archive /></RequireApp>} />
         <Route path="il-mio-spazio/materiali" element={<RequireApp clientOnly><Materials /></RequireApp>} />
+        <Route path="il-mio-spazio/questionari" element={<RequireApp clientOnly><AssignedQuestionnaires /></RequireApp>} />
+        <Route path="il-mio-spazio/questionari/:id" element={<RequireApp clientOnly><AssignedQuestionnaire /></RequireApp>} />
         <Route path="il-mio-spazio/gradimento" element={<RequireApp clientOnly><Survey /></RequireApp>} />
       </Route>
 

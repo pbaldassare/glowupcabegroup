@@ -10,7 +10,6 @@ import { cn, formatDate, formatTime } from "@/lib/utils";
 type Notification = { id: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string };
 
 // Le notifiche nascono nel database con percorsi dell'app; i consigli non hanno una pagina singola
-const target = (link: string | null) => (!link ? null : link.startsWith("/consigli/") ? "/consigli" : link);
 
 /** Centro notifiche (campanello della Home). Aprendolo, tutte risultano lette. */
 export function Notifications() {
@@ -43,7 +42,7 @@ export function Notifications() {
                 </div>
               </div>
             );
-            const to = target(n.link);
+            const to = n.link;
             return to ? <Link key={n.id} to={to} className="block hover:bg-secondary/50">{content}</Link> : <div key={n.id}>{content}</div>;
           })}
         </Card>

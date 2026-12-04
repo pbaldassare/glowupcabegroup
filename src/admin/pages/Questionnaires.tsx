@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState, ErrorText, Spinner } from "@/components/common";
 import { useAuth } from "@/lib/auth";
 import { downloadUrl } from "@/lib/files";
+import { QuestionnaireModels } from "./QuestionnaireModels";
 import { QuestionnaireUploadForm, questionnaireBucket, type QuestionnaireKind } from "./QuestionnaireUploadForm";
 import { supabase } from "@/lib/supabase";
 import { unwrap, useQuery } from "@/lib/useQuery";
@@ -20,8 +21,26 @@ type UploadRow = {
   companies: { legal_name: string; trade_name: string | null } | null;
 };
 
-/** Questionari compilati: conoscitivi (visitatori e nuovi clienti) e di gradimento (clienti). */
 export function Questionnaires() {
+  const { profile } = useAuth();
+  const isAdmin = profile?.team_role === "amministratore";
+  const [view, setView] = useState<"modelli" | "storico">("modelli");
+  return (
+    <>
+      <h1 className="mb-6 text-4xl">Questionari</h1>
+      {isAdmin && (
+        <div className="mb-6 flex flex-wrap gap-2" role="group" aria-label="Sezione questionari">
+          <Button size="sm" variant={view === "modelli" ? "default" : "outline"} aria-pressed={view === "modelli"} onClick={() => setView("modelli")}>Modelli e risposte</Button>
+          <Button size="sm" variant={view === "storico" ? "default" : "outline"} aria-pressed={view === "storico"} onClick={() => setView("storico")}>Questionari precedenti</Button>
+        </div>
+      )}
+      {isAdmin && view === "modelli" ? <QuestionnaireModels /> : <LegacyQuestionnaires />}
+    </>
+  );
+}
+
+/** Questionari conoscitivi e di gradimento preesistenti. */
+function LegacyQuestionnaires() {
   const { profile } = useAuth();
   const canUpload = profile?.team_role === "amministratore" || profile?.team_role === "operativo";
   const [kind, setKind] = useState<QuestionnaireKind>("conoscitivo");
@@ -60,7 +79,7 @@ export function Questionnaires() {
   return (
     <>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-4xl">Questionari</h1>
+        <h2 className="font-sans text-xl font-semibold text-viola">Questionari conoscitivi e di gradimento</h2>
         {canUpload && <Button variant="accent" onClick={() => { setNotice(""); setOpen(true); }}><Upload /> Carica questionario</Button>}
       </header>
       {notice && <p role="status" className="mb-4 text-sm text-viola">{notice}</p>}

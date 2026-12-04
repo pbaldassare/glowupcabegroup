@@ -3,13 +3,12 @@ import { Download } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
-import { Logo } from "@/components/Logo";
-import { EmptyState, Spinner } from "@/components/common";
+import { EmptyState, ErrorText, Spinner } from "@/components/common";
 import { supabase } from "@/lib/supabase";
 import { unwrap, useQuery } from "@/lib/useQuery";
 import { cn, euro, formatDate } from "@/lib/utils";
 import { invoiceBadge, invoiceLabel, invoiceState, type Invoice } from "@/lib/invoices";
-import { openFile } from "./Contract";
+import { downloadUrl } from "@/lib/files";
 import { SubPage } from "./SubPage";
 
 const d = (x: string) => formatDate(x, { day: "2-digit", month: "2-digit", year: "numeric" });
@@ -17,13 +16,30 @@ const d = (x: string) => formatDate(x, { day: "2-digit", month: "2-digit", year:
 /** Fatture e pagamenti (mockup C11): riepilogo, elenco e scheda della fattura. Nessun pagamento nell'app. */
 export function Invoices() {
   const [open, setOpen] = useState<Invoice | null>(null);
-  const { data, loading } = useQuery(async () => unwrap(await supabase.from("invoices").select("*").order("issued_on", { ascending: false })) as Invoice[]);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
+  const { data, loading, error } = useQuery(async () => unwrap(await supabase.from("invoices").select("*").order("issued_on", { ascending: false })) as Invoice[]);
   const list = data ?? [];
   const unpaid = list.filter((i) => invoiceState(i) !== "pagata");
   const total = unpaid.reduce((s, i) => s + Number(i.amount), 0);
   const today = new Date().toISOString().slice(0, 10);
   const dues = unpaid.map((i) => i.due_on).filter(Boolean).sort() as string[];
   const next = dues.find((x) => x >= today) ?? dues[0];
+
+  async function download(invoice: Invoice) {
+    if (!invoice.file_path || downloading) return;
+    setDownloadError("");
+    setDownloading(true);
+    try {
+      const url = await downloadUrl("glowup-documenti", invoice.file_path);
+      if (!url) throw new Error("PDF non disponibile");
+      window.location.assign(url);
+    } catch {
+      setDownloadError(`Non riusciamo a scaricare il PDF della fattura n. ${invoice.number}. Riprova.`);
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   return (
     <SubPage title="Fatture e pagamenti">
@@ -39,23 +55,27 @@ export function Invoices() {
           </div>
         )}
       </div>
-      {loading ? <Spinner /> : !list.length ? (
+      {!open && <ErrorText>{downloadError}</ErrorText>}
+      {loading ? <Spinner /> : error ? <ErrorText>{error}</ErrorText> : !list.length ? (
         <EmptyState title="Nessuna fattura" />
       ) : (
         <div className="space-y-3">
           {list.map((i) => {
             const st = invoiceState(i);
             return (
-              <button key={i.id} onClick={() => setOpen(i)} className="w-full text-left">
-                <Card className="flex items-center gap-3 p-4">
-                  <div className="flex-1">
-                    <p className="font-semibold text-viola">Fattura n. {i.number}</p>
-                    <p className="text-sm text-violetto">{d(i.issued_on)}</p>
-                  </div>
-                  <p className="font-semibold text-viola">{euro(i.amount)}</p>
+              <Card key={i.id} className="space-y-2 p-4">
+                <button type="button" onClick={() => { setDownloadError(""); setOpen(i); }} className="flex w-full items-center gap-3 text-left">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold text-viola">Fattura n. {i.number}</span>
+                    <span className="block text-sm text-violetto">{d(i.issued_on)}</span>
+                  </span>
+                  <span className="font-semibold text-viola">{euro(i.amount)}</span>
                   <span className={cn("rounded-full px-3 py-1 text-xs font-semibold", invoiceBadge[st])}>{invoiceLabel[st]}</span>
-                </Card>
-              </button>
+                </button>
+                {i.file_path && <Button size="sm" variant="outline" aria-label={`Scarica PDF fattura n. ${i.number}`} disabled={downloading} onClick={() => download(i)}>
+                  <Download /> Scarica PDF
+                </Button>}
+              </Card>
             );
           })}
           <p className="pt-2 text-center text-xs text-violetto">Il pagamento non avviene nell'app: paga con i canali abituali.</p>
@@ -72,20 +92,9 @@ export function Invoices() {
               </div>
               <span className={cn("rounded-full px-3 py-1 text-sm font-semibold", invoiceBadge[invoiceState(open)])}>{invoiceLabel[invoiceState(open)]}</span>
             </div>
-            <div className="mb-5 flex justify-center rounded-3xl border border-border bg-muted p-6">
-              <div className="w-40 rounded-lg bg-card p-4 shadow">
-                <Logo className="text-lg" />
-                <div className="mt-3 space-y-1.5">
-                  <div className="h-1.5 w-20 rounded bg-lilla/40" /><div className="h-1.5 w-24 rounded bg-lilla/40" />
-                  <div className="my-2 h-px bg-border" />
-                  <div className="h-1.5 w-28 rounded bg-lilla/40" /><div className="h-1.5 w-24 rounded bg-lilla/40" /><div className="h-1.5 w-28 rounded bg-lilla/40" />
-                  <div className="ml-auto mt-3 h-2 w-14 rounded bg-viola" />
-                </div>
-                <p className="mt-3 font-mono text-[9px] uppercase tracking-widest text-violetto">PDF · anteprima</p>
-              </div>
-            </div>
+            <ErrorText>{downloadError}</ErrorText>
             {open.file_path ? (
-              <Button variant="accent" size="lg" className="w-full" onClick={() => openFile(open.file_path!)}><Download /> Scarica la fattura</Button>
+              <Button variant="accent" size="lg" className="w-full" disabled={downloading} onClick={() => download(open)}><Download /> Scarica la fattura</Button>
             ) : (
               <p className="text-center text-sm text-violetto">Il PDF non è ancora disponibile.</p>
             )}

@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Archive, ChevronRight, FileText, FolderOpen, Lightbulb, Package, Receipt, Settings, Star } from "lucide-react";
+import { Archive, ChevronRight, ClipboardList, FileText, FolderOpen, Lightbulb, Package, Receipt, Settings, Star } from "lucide-react";
 import { PageHeader } from "@/app/AppLayout";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -33,6 +33,7 @@ export function MySpace() {
           { to: "contratto", label: "Contratto", icon: FileText },
           { to: "servizi", label: "Servizi attivi", icon: Package, sub: data?.pkgs.length ? `Pacchetto ${data.pkgs.join(", ")}` : undefined },
           { to: "fatture", label: "Fatture e pagamenti", icon: Receipt, sub: data?.unpaid ? `${data.unpaid} da pagare` : undefined, count: data?.unpaid || undefined },
+          { to: "questionari", label: "Questionari assegnati", icon: ClipboardList },
           { to: "gradimento", label: "Questionario di gradimento", icon: Star, badge: data && !data.surveyDone ? "Nuovo" : undefined },
           { to: "archivio", label: "Archivio lavori", icon: Archive, sub: data ? `${data.archived} ${data.archived === 1 ? "lavoro approvato" : "lavori approvati"}` : undefined },
           { to: "materiali", label: "Materiali condivisi", icon: FolderOpen },
