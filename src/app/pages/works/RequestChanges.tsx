@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Pencil, Send, X } from "lucide-react";
+import { Check, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -148,8 +148,15 @@ export function RequestChanges() {
                 aria-label={`Nota ${i + 1}`}
                 className="min-w-0 flex-1 bg-transparent text-prugna placeholder:text-violetto/70 focus:outline-none"
               />
-              {p.text ? <Pencil className="h-5 w-5 shrink-0 text-violetto" /> : null}
-              <button type="button" onClick={() => setPins(pins.filter((_, j) => j !== i))} aria-label={`Togli la nota ${i + 1}`} className="text-violetto"><X className="h-5 w-5" /></button>
+              <Button type="button" variant="accent" size="icon" className="shrink-0 rounded-full"
+                disabled={busy || !p.text.trim()} onClick={(event) => event.currentTarget.form?.requestSubmit()}
+                aria-label={`Salva le modifiche dalla nota ${i + 1}`} title={targetFile ? "Salva e continua" : "Invia le modifiche"}>
+                <Check />
+              </Button>
+              <Button type="button" variant="ghost" size="icon" className="shrink-0 text-violetto" disabled={busy}
+                onClick={() => setPins(pins.filter((_, j) => j !== i))} aria-label={`Togli la nota ${i + 1}`}>
+                <X />
+              </Button>
             </div>
           ))}
         </div>
